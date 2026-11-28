@@ -6,6 +6,8 @@ namespace MeetingWeb.Models
     // Represents an actionable task extracted from a meeting summary or added by a user.
     public class ActionItem
     {
+        public const int ManualTextMaxLength = 500;
+
         [Key]
         public int Id { get; set; }
 

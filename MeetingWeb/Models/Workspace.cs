@@ -4,11 +4,13 @@ namespace MeetingWeb.Models
 {
     public class Workspace
     {
+        public const int NameMaxLength = 100;
+
         [Key]
         public int Id { get; set; }
 
         [Required]
-        [MaxLength(100)]
+        [MaxLength(NameMaxLength)]
         [Display(Name = "Çalışma Alanı Adı")]
         public string Name { get; set; } = string.Empty;
 

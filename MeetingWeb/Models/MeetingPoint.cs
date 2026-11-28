@@ -5,6 +5,8 @@ namespace MeetingWeb.Models
     // One discussed topic or decision of a meeting, written by the AI or added by a user.
     public class MeetingPoint
     {
+        public const int ManualTextMaxLength = 500;
+
         [Key]
         public int Id { get; set; }
 

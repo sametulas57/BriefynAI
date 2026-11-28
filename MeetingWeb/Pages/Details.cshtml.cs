@@ -347,6 +347,11 @@ namespace MeetingWeb.Pages
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrWhiteSpace(text) || userId == null) return RedirectToPage(new { id = meetingId });
+            if (text.Length > MeetingPoint.ManualTextMaxLength)
+            {
+                TempData["ErrorMessage"] = $"Bir satır en fazla {MeetingPoint.ManualTextMaxLength} karakter olabilir. Kaydedilmedi.";
+                return RedirectToPage(new { id = meetingId });
+            }
 
             var nextOrder = await _context.MeetingPoints
                 .Where(p => p.MeetingId == meetingId && p.Kind == kind && p.Source == EntrySource.Manual)
@@ -369,6 +374,11 @@ namespace MeetingWeb.Pages
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrWhiteSpace(actionText) || userId == null) return RedirectToPage(new { id = meetingId });
+            if (actionText.Length > ActionItem.ManualTextMaxLength)
+            {
+                TempData["ErrorMessage"] = $"Bir satır en fazla {ActionItem.ManualTextMaxLength} karakter olabilir. Kaydedilmedi.";
+                return RedirectToPage(new { id = meetingId });
+            }
 
             var nextOrder = await _context.ActionItems
                 .Where(a => a.MeetingId == meetingId)

@@ -287,7 +287,7 @@
                     <div class="p-3 bg-soft-light" style="border-radius: 0 0 1.25rem 1.25rem;">
                         <form method="post" asp-page-handler="AddTopic" class="d-flex gap-2 align-items-center">
                             <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
-                            <input type="text" name="topic" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni konu ekle..." required style="height: 38px;" />
+                            <input type="text" name="topic" maxlength="@MeetingWeb.Models.MeetingPoint.ManualTextMaxLength" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni konu ekle..." required style="height: 38px;" />
                             <button type="submit" class="btn btn-white text-primary border shadow-sm rounded-circle p-0 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;"><i class="bi bi-plus-lg"></i></button>
                         </form>
                     </div>
@@ -340,7 +340,7 @@
                     <div class="p-3 bg-soft-light" style="border-radius: 0 0 1.25rem 1.25rem;">
                         <form method="post" asp-page-handler="AddDecision" class="d-flex gap-2 align-items-center">
                             <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
-                            <input type="text" name="decision" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni karar ekle..." required style="height: 38px;" />
+                            <input type="text" name="decision" maxlength="@MeetingWeb.Models.MeetingPoint.ManualTextMaxLength" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni karar ekle..." required style="height: 38px;" />
                             <button type="submit" class="btn btn-white text-success border shadow-sm rounded-circle p-0 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;"><i class="bi bi-plus-lg"></i></button>
                         </form>
                     </div>
@@ -425,7 +425,7 @@
                     <div class="p-3 bg-soft-light" style="border-radius: 0 0 1.25rem 1.25rem;">
                         <form method="post" asp-page-handler="AddActionItem" class="d-flex gap-2 align-items-center">
                             <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
-                            <input type="text" name="actionText" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni görev ekle..." required style="height: 38px;" />
+                            <input type="text" name="actionText" maxlength="@MeetingWeb.Models.ActionItem.ManualTextMaxLength" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Yeni görev ekle..." required style="height: 38px;" />
                             <button type="submit" class="btn btn-white text-danger border shadow-sm rounded-circle p-0 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;"><i class="bi bi-plus-lg"></i></button>
                         </form>
                     </div>
@@ -471,7 +471,7 @@
             <div class="p-3 bg-soft-light mt-3" style="border-radius: 1.25rem;">
                 <form method="post" asp-page-handler="AddPending" class="d-flex gap-2 align-items-center">
                     <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
-                    <input type="text" name="pending" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Bekleyen konu ekle..." required style="height: 38px;" />
+                    <input type="text" name="pending" maxlength="@MeetingWeb.Models.MeetingPoint.ManualTextMaxLength" class="form-control border-0 shadow-none bg-white rounded-pill px-3 small" placeholder="Bekleyen konu ekle..." required style="height: 38px;" />
                     <button type="submit" class="btn btn-white text-primary border shadow-sm rounded-circle p-0 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;"><i class="bi bi-plus-lg"></i></button>
                 </form>
             </div>
@@ -626,7 +626,7 @@
                     }
 
                     <div class="flex-grow-1">
-                        <textarea name="content" class="form-control bg-soft-light border-0 rounded-4 px-4 py-3" rows="3" placeholder="Fikirlerinizi, sorularınızı veya notlarınızı ekleyin..." required style="box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); resize: none;"></textarea>
+                        <textarea name="content" maxlength="@MeetingWeb.Models.Comment.MaxContentLength" class="form-control bg-soft-light border-0 rounded-4 px-4 py-3" rows="3" placeholder="Fikirlerinizi, sorularınızı veya notlarınızı ekleyin..." required style="box-shadow: inset 0 2px 4px rgba(0,0,0,0.02); resize: none;"></textarea>
                         <div class="text-end mt-3">
                             <button type="submit" class="btn btn-primary btn-soft shadow-sm"><i class="bi bi-send me-2"></i> Paylaş</button>
                         </div>
@@ -687,7 +687,7 @@
                             <form method="post" asp-page-handler="AddComment" class="d-flex gap-2 align-items-center">
                                 <input type="hidden" name="meetingId" value="@Model.Meeting.Id" />
                                 <input type="hidden" name="parentCommentId" value="@comment.Id" />
-                                <input type="text" name="content" class="form-control bg-soft-light border-0 rounded-pill px-4 py-2" placeholder="Yanıtınızı yazın..." required />
+                                <input type="text" name="content" maxlength="@MeetingWeb.Models.Comment.MaxContentLength" class="form-control bg-soft-light border-0 rounded-pill px-4 py-2" placeholder="Yanıtınızı yazın..." required />
                                 <button type="submit" class="btn btn-primary btn-soft px-4 rounded-pill">Gönder</button>
                             </form>
                         </div>

@@ -1,8 +1,10 @@
 using System.Net;
+using System.Data.Common;
 using System.Text.RegularExpressions;
 using MeetingWeb.Models;
 using MeetingWeb.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using static MeetingWeb.Tests.Infrastructure.FormHelpers;
 
 namespace MeetingWeb.Tests.Security
@@ -76,6 +78,55 @@ namespace MeetingWeb.Tests.Security
             var personal = _app.WithDb(db => db.WorkspaceMembers.Include(wu => wu.Workspace).AsNoTracking()
                 .Single(wu => wu.User.Email == "yeni@kisi.test").Workspace);
             Assert.True(personal.IsPersonal);
+        }
+
+        [Fact]
+        public async Task Registration_rolls_back_the_user_when_personal_space_creation_fails()
+        {
+            var failer = new WorkspaceInsertFailer();
+            using var app = new BriefynFactory { CommandInterceptor = failer };
+            await app.InitializeAsync();
+            failer.Fail = true;
+            using var visitor = app.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+            { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            var token = await GetAntiforgeryTokenAsync(visitor, "/Auth/Register");
+
+            using var response = await PostFormAsync(visitor, "/Auth/Register", token,
+                ("Input.FullName", "Yeni Kullanıcı"), ("Input.Email", "yarim@kisi.test"),
+                ("Input.Password", "Guclu-Parola-123"), ("Input.ConfirmPassword", "Guclu-Parola-123"),
+                ("Input.IsKvkkAccepted", "true"));
+
+            Assert.True(failer.WasTriggered);
+            Assert.False(app.WithDb(db => db.Users.Any(u => u.Email == "yarim@kisi.test")));
+        }
+
+        private sealed class WorkspaceInsertFailer : DbCommandInterceptor
+        {
+            public bool Fail { get; set; }
+            public bool WasTriggered { get; private set; }
+
+            private void FailIfRequested(DbCommand command)
+            {
+                if (Fail && command.CommandText.Contains("INSERT INTO \"Workspaces\"", StringComparison.Ordinal))
+                {
+                    WasTriggered = true;
+                    throw new DbUpdateException("test failure");
+                }
+            }
+
+            public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+                InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+            {
+                FailIfRequested(command);
+                return new(result);
+            }
+
+            public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+                InterceptionResult<int> result, CancellationToken cancellationToken = default)
+            {
+                FailIfRequested(command);
+                return new(result);
+            }
         }
 
         // The delete button used to be hidden by the name ("Kişisel"), so such a team looked undeletable.

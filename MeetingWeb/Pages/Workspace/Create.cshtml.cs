@@ -25,17 +25,29 @@ namespace MeetingWeb.Pages.Workspace
         [BindProperty]
         public string WorkspaceName { get; set; } = string.Empty;
 
+        public string? ErrorMessage { get; set; }
+
         // HTTP POST handler: Executed upon form submission to provision a new tenant.
         public async Task<IActionResult> OnPostAsync()
         {
             // Input validation fallback.
-            if (string.IsNullOrWhiteSpace(WorkspaceName)) return Page();
+            var name = (WorkspaceName ?? "").Trim();
+            if (name.Length == 0)
+            {
+                ErrorMessage = "Ekip adı boş olamaz.";
+                return Page();
+            }
+            if (name.Length > MeetingWeb.Models.Workspace.NameMaxLength)
+            {
+                ErrorMessage = $"Ekip adı en fazla {MeetingWeb.Models.Workspace.NameMaxLength} karakter olabilir.";
+                return Page();
+            }
 
             var userId = _userManager.GetUserId(User);
             if (userId == null) return RedirectToPage("/Auth/Login");
 
             // Provision the new Workspace (Tenant) with the creator as its 'Owner', in one save.
-            var newWorkspace = new MeetingWeb.Models.Workspace { Name = WorkspaceName, CreatedByUserId = userId };
+            var newWorkspace = new MeetingWeb.Models.Workspace { Name = name, CreatedByUserId = userId };
             newWorkspace.Members.Add(new WorkspaceMember { UserId = userId, Role = WorkspaceRole.Owner });
             _context.Workspaces.Add(newWorkspace);
             await _context.SaveChangesAsync();
@@ -44,7 +56,7 @@ namespace MeetingWeb.Pages.Workspace
             HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, newWorkspace.Id);
 
             // Set a volatile status message for the UI toast notification.
-            TempData["StatusMessage"] = $"🏢 '{WorkspaceName}' başarıyla oluşturuldu ve aktif edildi.";
+            TempData["StatusMessage"] = $"🏢 '{name}' başarıyla oluşturuldu ve aktif edildi.";
             return RedirectToPage("/Index");
         }
     }

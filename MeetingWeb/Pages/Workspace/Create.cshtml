@@ -16,12 +16,16 @@
                 </div>
 
                 <div class="card-body p-5 bg-white">
+                    @if (Model.ErrorMessage is not null)
+                    {
+                        <div class="alert alert-danger rounded-3" role="alert">@Model.ErrorMessage</div>
+                    }
                     <form method="post">
                         <div class="mb-5">
                             <label class="form-label fw-bold text-dark mb-2">
                                 <i class="bi bi-briefcase text-primary me-1"></i> Ekip Adı
                             </label>
-                            <input asp-for="WorkspaceName" class="form-control form-control-lg border-secondary border-opacity-25 bg-light focus-ring-primary px-4 py-3 rounded-3" placeholder="Örn: Briefyn AI Ar-Ge Ekibi" required autocomplete="off" />
+                            <input asp-for="WorkspaceName" maxlength="@MeetingWeb.Models.Workspace.NameMaxLength" class="form-control form-control-lg border-secondary border-opacity-25 bg-light focus-ring-primary px-4 py-3 rounded-3" placeholder="Örn: Briefyn AI Ar-Ge Ekibi" required autocomplete="off" />
                             <div class="form-text text-muted mt-2">
                                 <i class="bi bi-info-circle me-1"></i> Bu adı daha sonra değiştiremezsiniz, ancak ekibi dilediğiniz zaman silebilirsiniz.
                             </div>

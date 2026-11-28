@@ -86,6 +86,8 @@ namespace MeetingWeb.Pages.Auth
                     }
                 }
 
+                await using var transaction = await _context.Database.BeginTransactionAsync();
+
                 // Initialize a new identity principal.
                 var user = new ApplicationUser { UserName = Input.Email, Email = Input.Email, PhoneNumber = Input.PhoneNumber, FullName = Input.FullName };
                 IdentityResult result;
@@ -112,6 +114,7 @@ namespace MeetingWeb.Pages.Auth
                     personalWorkspace.Members.Add(new WorkspaceMember { UserId = user.Id, Role = WorkspaceRole.Owner });
                     _context.Workspaces.Add(personalWorkspace);
                     await _context.SaveChangesAsync();
+                    await transaction.CommitAsync();
 
                     // State management: Inject the new WorkspaceId into the user's active session.
                     HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, personalWorkspace.Id);

@@ -7,6 +7,7 @@ using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
 using Hangfire;
+using System.Globalization;
 
 namespace MeetingWeb.Pages
 {
@@ -14,6 +15,7 @@ namespace MeetingWeb.Pages
     [Authorize]
     public class HistoryModel : PageModel
     {
+        private static readonly CompareInfo TurkishCompare = CultureInfo.GetCultureInfo("tr-TR").CompareInfo;
         private static readonly TimeZoneInfo TurkeyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
@@ -98,10 +100,11 @@ namespace MeetingWeb.Pages
             // Execute string manipulation/search ONLY after data is decrypted in memory.
             if (!string.IsNullOrWhiteSpace(SearchString))
             {
+                var search = SearchString.Trim();
                 Meetings = decryptedMeetings
                     .Where(m =>
-                        (!string.IsNullOrEmpty(m.Title) && m.Title.Contains(SearchString, StringComparison.OrdinalIgnoreCase)) ||
-                        m.Points.Any(p => p.Text.Contains(SearchString, StringComparison.OrdinalIgnoreCase))
+                        (!string.IsNullOrEmpty(m.Title) && TurkishCompare.IndexOf(m.Title, search, CompareOptions.IgnoreCase) >= 0) ||
+                        m.Points.Any(p => TurkishCompare.IndexOf(p.Text, search, CompareOptions.IgnoreCase) >= 0)
                     )
                     .ToList();
             }
