@@ -6,9 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MeetingWeb.Services;
 
+public enum DeletionRequestStatus { Requested, WrongPassword, NotSaved, BlockedByTeams }
+public record DeletionRequestResult(DeletionRequestStatus Status, IReadOnlyList<string>? Teams = null);
+
 public interface IAccountDeletionService
 {
     Task<IReadOnlyList<string>> BlockingTeamsAsync(string userId);
+    Task<DeletionRequestResult> RequestAsync(ApplicationUser user, string? password);
     Task RunAsync();
 }
 
@@ -37,6 +41,22 @@ public class AccountDeletionService : IAccountDeletionService
             .Where(m => m.UserId == userId && m.Role == WorkspaceRole.Owner &&
                 _db.WorkspaceMembers.Any(other => other.WorkspaceId == m.WorkspaceId && other.UserId != userId))
             .Select(m => m.Workspace.Name).ToListAsync();
+
+    public async Task<DeletionRequestResult> RequestAsync(ApplicationUser user, string? password)
+    {
+        if (!await _users.CheckPasswordAsync(user, password ?? ""))
+            return new DeletionRequestResult(DeletionRequestStatus.WrongPassword);
+
+        // Updating the user row first serializes this check with ownership transfers targeting the same user.
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        user.DeletionRequestedAtUtc = DateTime.UtcNow;
+        var stampResult = await _users.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded) return new DeletionRequestResult(DeletionRequestStatus.NotSaved);
+        var teams = await BlockingTeamsAsync(user.Id);
+        if (teams.Count != 0) return new DeletionRequestResult(DeletionRequestStatus.BlockedByTeams, teams);
+        await tx.CommitAsync();
+        return new DeletionRequestResult(DeletionRequestStatus.Requested);
+    }
 
     public async Task RunAsync()
     {

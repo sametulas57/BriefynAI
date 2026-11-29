@@ -421,6 +421,61 @@ public class AccountDeletionTests
         Assert.Equal(WorkspaceRole.Member, app.WithDb(db => db.WorkspaceMembers.AsNoTracking().Single(m => m.WorkspaceId == app.Seed.WorkspaceA && m.UserId == app.Seed.CarolId).Role));
     }
 
+    [Fact]
+    public async Task Service_wrong_password_leaves_deletion_unrequested()
+    {
+        using var app = await ReadyAsync();
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = (await users.FindByIdAsync(app.Seed.AliceId))!;
+        var service = scope.ServiceProvider.GetRequiredService<IAccountDeletionService>();
+
+        var result = await service.RequestAsync(user, "wrong");
+
+        Assert.Equal(DeletionRequestStatus.WrongPassword, result.Status);
+        Assert.Null(app.WithDb(db => db.Users.AsNoTracking().Single(u => u.Id == user.Id).DeletionRequestedAtUtc));
+    }
+
+    [Fact]
+    public async Task Service_shared_team_blocks_request_and_rolls_back_user_update()
+    {
+        using var app = await ReadyAsync();
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = (await users.FindByIdAsync(app.Seed.AliceId))!;
+        var stamp = user.SecurityStamp;
+        var service = scope.ServiceProvider.GetRequiredService<IAccountDeletionService>();
+
+        var result = await service.RequestAsync(user, Password);
+
+        Assert.Equal(DeletionRequestStatus.BlockedByTeams, result.Status);
+        Assert.Equal("A Şirketi", Assert.Single(result.Teams!));
+        Assert.Null(app.WithDb(db => db.Users.AsNoTracking().Single(u => u.Id == user.Id).DeletionRequestedAtUtc));
+        Assert.Equal(stamp, app.WithDb(db => db.Users.AsNoTracking().Single(u => u.Id == user.Id).SecurityStamp));
+    }
+
+    [Fact]
+    public async Task Service_plain_user_requests_deletion_and_invalidates_sessions()
+    {
+        using var app = await ReadyAsync();
+        app.WithDb(db =>
+        {
+            db.WorkspaceMembers.Single(m => m.WorkspaceId == app.Seed.WorkspaceA && m.UserId == app.Seed.AliceId).Role = WorkspaceRole.Member;
+            return db.SaveChanges();
+        });
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = (await users.FindByIdAsync(app.Seed.AliceId))!;
+        var stamp = user.SecurityStamp;
+        var service = scope.ServiceProvider.GetRequiredService<IAccountDeletionService>();
+
+        var result = await service.RequestAsync(user, Password);
+
+        Assert.Equal(DeletionRequestStatus.Requested, result.Status);
+        Assert.NotNull(app.WithDb(db => db.Users.AsNoTracking().Single(u => u.Id == user.Id).DeletionRequestedAtUtc));
+        Assert.NotEqual(stamp, app.WithDb(db => db.Users.AsNoTracking().Single(u => u.Id == user.Id).SecurityStamp));
+    }
+
     private sealed class CommentSelectInterceptor : DbCommandInterceptor
     {
         public List<string> Selects { get; } = new();

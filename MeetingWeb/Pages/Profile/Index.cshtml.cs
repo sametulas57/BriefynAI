@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using System.Data;
 using System.ComponentModel.DataAnnotations;
 using MeetingWeb.Models;
 using MeetingWeb.Data;
@@ -169,28 +168,19 @@ namespace MeetingWeb.Pages.Profile
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return NotFound();
-            if (!await _userManager.CheckPasswordAsync(user, DeletionPassword ?? ""))
+            var result = await _deletion.RequestAsync(user, DeletionPassword);
+            switch (result.Status)
             {
-                TempData["ErrorMessage"] = "Şifreniz yanlış. Hesap silme isteği alınmadı.";
-                return RedirectToPage();
+                case DeletionRequestStatus.WrongPassword:
+                    TempData["ErrorMessage"] = "Şifreniz yanlış. Hesap silme isteği alınmadı.";
+                    return RedirectToPage();
+                case DeletionRequestStatus.NotSaved:
+                    TempData["ErrorMessage"] = "Hesap silme isteği kaydedilemedi. Lütfen tekrar deneyin.";
+                    return RedirectToPage();
+                case DeletionRequestStatus.BlockedByTeams:
+                    TempData["ErrorMessage"] = "Önce şu ekiplerin kuruculuğunu devredin veya ekipleri silin: " + string.Join(", ", result.Teams!);
+                    return RedirectToPage();
             }
-
-            // Updating the user row first serializes this check with ownership transfers targeting the same user.
-            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            user.DeletionRequestedAtUtc = DateTime.UtcNow;
-            var stampResult = await _userManager.UpdateSecurityStampAsync(user);
-            if (!stampResult.Succeeded)
-            {
-                TempData["ErrorMessage"] = "Hesap silme isteği kaydedilemedi. Lütfen tekrar deneyin.";
-                return RedirectToPage();
-            }
-            var teams = await _deletion.BlockingTeamsAsync(user.Id);
-            if (teams.Count != 0)
-            {
-                TempData["ErrorMessage"] = "Önce şu ekiplerin kuruculuğunu devredin veya ekipleri silin: " + string.Join(", ", teams);
-                return RedirectToPage();
-            }
-            await tx.CommitAsync();
             await _signInManager.SignOutAsync();
             TempData["StatusMessage"] = "Hesabınız 7 gün sonra silinecek. Bu sürede giriş yaparsanız silme isteğiniz iptal edilir.";
             return RedirectToPage("/Auth/Login");
