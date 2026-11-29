@@ -54,6 +54,26 @@ public class AvatarStorageTests : IAsyncLifetime
         Assert.False(File.Exists(inside));
     }
 
+    // A path that cannot be deleted (here a folder with the file's name) is skipped on the profile page but must stop
+    // an account deletion, so the account is not removed while its public photo stays.
+    [Fact]
+    public void Delete_that_must_succeed_throws_when_the_file_cannot_be_removed()
+    {
+        var storage = _app.Services.GetRequiredService<IAvatarStorage>();
+        Directory.CreateDirectory(Path.Combine(storage.Folder, "stuck.jpg"));
+
+        storage.Delete("stuck.jpg");
+        Assert.ThrowsAny<SystemException>(() => storage.Delete("stuck.jpg", mustSucceed: true));
+    }
+
+    [Fact]
+    public void Delete_that_must_succeed_accepts_a_file_that_is_already_gone()
+    {
+        var storage = _app.Services.GetRequiredService<IAvatarStorage>();
+
+        storage.Delete("missing.jpg", mustSucceed: true);
+    }
+
     [Fact]
     public void Delete_null_does_nothing()
     {

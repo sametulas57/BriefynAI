@@ -143,7 +143,8 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.ZoomConnections.Where(z => z.UserId == userId).ExecuteDeleteAsync();
         var result = await _users.DeleteAsync(user);
         if (!result.Succeeded) throw new InvalidOperationException("Account deletion failed.");
-        _avatars.Delete(avatar);
+        // Inside the transaction: if the public photo cannot be removed, the account stays and the next run retries.
+        _avatars.Delete(avatar, mustSucceed: true);
         await tx.CommitAsync();
 
         foreach (var file in audioFiles) _audio.Delete(file);

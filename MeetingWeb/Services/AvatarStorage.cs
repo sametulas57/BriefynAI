@@ -4,7 +4,8 @@ public interface IAvatarStorage
 {
     string Folder { get; }
     Task<string> SaveJpegAsync(string userId, byte[] bytes);
-    void Delete(string? fileName);
+    // mustSucceed: an error that keeps the file (e.g. no access) throws instead of being skipped.
+    void Delete(string? fileName, bool mustSucceed = false);
 }
 
 public class AvatarStorage : IAvatarStorage
@@ -31,10 +32,13 @@ public class AvatarStorage : IAvatarStorage
     }
 
     // File names come from our own column, but Path.GetFileName keeps the delete inside the avatar folder.
-    public void Delete(string? fileName)
+    // File.Exists also reads as false when the file cannot be reached, so mustSucceed calls File.Delete directly:
+    // a missing file is fine, any other failure throws.
+    public void Delete(string? fileName, bool mustSucceed = false)
     {
         if (string.IsNullOrEmpty(fileName)) return;
         var path = Path.Combine(Folder, Path.GetFileName(fileName));
-        if (File.Exists(path)) File.Delete(path);
+        if (mustSucceed) File.Delete(path);
+        else if (File.Exists(path)) File.Delete(path);
     }
 }
