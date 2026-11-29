@@ -3,8 +3,10 @@ using System.Text;
 
 namespace MeetingWeb.Services.Ai;
 
-// Python str operations count Unicode code points and recognize U+001C..U+001F as whitespace.
-public static class PyText
+// Text helpers that count Unicode code points (not UTF-16 units) and treat U+001C..U+001F as whitespace.
+// Transcript cleaning and the answer limits are built on these exact rules (golden set, ADR-0018 point 6);
+// replacing them with string.Trim/Split changes what the model reads, so measure first.
+public static class CodePointText
 {
     public static bool IsSpace(Rune rune) => Rune.IsWhiteSpace(rune) || rune.Value is >= 0x1c and <= 0x1f;
 

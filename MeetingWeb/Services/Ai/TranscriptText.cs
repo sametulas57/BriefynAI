@@ -21,21 +21,21 @@ public static class TranscriptText
 
     public static string NormaliseText(string text)
     {
-        var folded = PyText.CaseFold(text.Replace('I', 'ı').Replace('İ', 'i')).Normalize(NormalizationForm.FormKD);
+        var folded = CodePointText.CaseFold(text.Replace('I', 'ı').Replace('İ', 'i')).Normalize(NormalizationForm.FormKD);
         var result = new StringBuilder();
         foreach (var rune in folded.EnumerateRunes())
         {
             if (HasCombiningClass(rune.Value)) continue;
-            result.Append(PyText.IsAlnum(rune) ? rune.ToString() : " ");
+            result.Append(CodePointText.IsAlnum(rune) ? rune.ToString() : " ");
         }
-        return string.Join(" ", PyText.SplitWhitespace(result.ToString()));
+        return string.Join(" ", CodePointText.SplitWhitespace(result.ToString()));
     }
 
     public static bool IsPromptEcho(string text, string prompt)
     {
         var candidate = NormaliseText(text);
         var hint = NormaliseText(prompt);
-        var echo = PyText.SplitWhitespace(candidate).Count >= 6 && (" " + hint + " ").Contains(" " + candidate + " ", StringComparison.Ordinal);
+        var echo = CodePointText.SplitWhitespace(candidate).Count >= 6 && (" " + hint + " ").Contains(" " + candidate + " ", StringComparison.Ordinal);
         return candidate.Length > 0 && (candidate == NormaliseText(OldTechInstruction) || candidate == hint || echo);
     }
 
@@ -47,7 +47,7 @@ public static class TranscriptText
 
     public static bool IsOnlyHallucinatedCaptions(string text, IReadOnlySet<string>? speakers = null)
     {
-        var lines = PyText.SplitLines(text).Select(line =>
+        var lines = CodePointText.SplitLines(text).Select(line =>
         {
             var colon = line.IndexOf(": ", StringComparison.Ordinal);
             return colon >= 0 && colon + 2 < line.Length && speakers?.Contains(line[..colon]) == true ? line[(colon + 2)..] : line;
@@ -65,16 +65,16 @@ public static class TranscriptText
 
     public static string CleanSegmentText(string text, string prompt)
     {
-        text = PyText.Strip(text);
+        text = CodePointText.Strip(text);
         return IsPromptEcho(text, prompt) || IsHallucinatedCaption(text) ? "" : text;
     }
 
     public static string CleanPlainChunk(string text, string prompt)
     {
-        text = PyText.Strip(text);
+        text = CodePointText.Strip(text);
         if (text.Length == 0 || IsPromptEcho(text, prompt)) return "";
         foreach (var span in Sentences.Matches(text).TakeLast(2).Reverse())
-            if (IsHallucinatedCaption(text[span.Index..])) return PyText.RStrip(text[..span.Index]);
+            if (IsHallucinatedCaption(text[span.Index..])) return CodePointText.RStrip(text[..span.Index]);
         return text;
     }
 
@@ -83,16 +83,16 @@ public static class TranscriptText
         List<Cue> cues = [];
         foreach (var block in Blocks.Split(text.Replace("\r\n", "\n").TrimStart('\ufeff')))
         {
-            var lines = PyText.SplitLines(block).Select(PyText.Strip).Where(line => line.Length > 0).ToArray();
+            var lines = CodePointText.SplitLines(block).Select(CodePointText.Strip).Where(line => line.Length > 0).ToArray();
             var timing = Array.FindIndex(lines, 0, Math.Min(2, lines.Length), line => Times.IsMatch(line));
             if (timing < 0 || timing + 1 >= lines.Length) continue;
             var times = lines[timing].Split(" --> ", 2, StringSplitOptions.None);
-            if (!TrySeconds(times[0], out var start) || !TrySeconds(PyText.SplitWhitespace(times[1])[0], out var end) || end <= start) continue;
+            if (!TrySeconds(times[0], out var start) || !TrySeconds(CodePointText.SplitWhitespace(times[1])[0], out var end) || end <= start) continue;
             var first = lines[timing + 1];
             var colon = first.IndexOf(": ", StringComparison.Ordinal);
             var speaker = colon >= 0 ? first[..colon] : null;
             var firstText = colon >= 0 ? first[(colon + 2)..] : first;
-            var spoken = PyText.Strip(string.Join(" ", new[] { firstText }.Concat(lines.Skip(timing + 2))));
+            var spoken = CodePointText.Strip(string.Join(" ", new[] { firstText }.Concat(lines.Skip(timing + 2))));
             cues.Add(new Cue(start, end, string.IsNullOrEmpty(speaker) ? null : speaker, spoken));
         }
         return cues;
@@ -146,7 +146,7 @@ public static class TranscriptText
         List<(string? Speaker, string Text)> lines = [];
         foreach (var (speaker, raw) in pairs)
         {
-            var text = PyText.Strip(raw);
+            var text = CodePointText.Strip(raw);
             if (text.Length == 0) continue;
             if (lines.Count > 0 && lines[^1].Speaker == speaker) lines[^1] = (speaker, lines[^1].Text + " " + text);
             else lines.Add((speaker, text));

@@ -64,8 +64,8 @@ public class GroqClientTests
         };
         // Generated with python3 json.dumps(schema, ensure_ascii=False).
         const string expected = "{\"type\": \"object\", \"başlık\": \"Ölçüm İstanbul 😀\u2028\u007f\", \"properties\": {\"söz\": {\"type\": \"string\", \"description\": \"\\\"ters\\\\ çizgi\\\"\\n\\r\\t\\b\\f\\u0001\\u001f\"}, \"sayı\": {\"enum\": [true, false, null, 42, -7]}}, \"required\": [\"söz\"]}";
-        Assert.Equal(expected, PythonJson.Dumps(schema));
-        Assert.Equal(expected, PythonJson.Dumps(JsonNode.Parse(schema.ToJsonString())!));
+        Assert.Equal(expected, PromptJson.Dumps(schema));
+        Assert.Equal(expected, PromptJson.Dumps(JsonNode.Parse(schema.ToJsonString())!));
     }
 
     [Fact]
@@ -74,8 +74,8 @@ public class GroqClientTests
         var parsed = JsonNode.Parse("[1.00, -0.0, 0.0001, 0.00001, 1e-6, 1e15, 1e16, 1.2345678901234567, 9007199254740993, 1e+20, 1e-10]")!;
         // Generated with python3 json.dumps(json.loads(input), ensure_ascii=False).
         const string expected = "[1.0, -0.0, 0.0001, 1e-05, 1e-06, 1000000000000000.0, 1e+16, 1.2345678901234567, 9007199254740993, 1e+20, 1e-10]";
-        Assert.Equal(expected, PythonJson.Dumps(parsed));
-        Assert.Equal("[1.0, 1e-05, 1e+16]", PythonJson.Dumps(new JsonArray(1.0, 0.00001, 1e16)));
+        Assert.Equal(expected, PromptJson.Dumps(parsed));
+        Assert.Equal("[1.0, 1e-05, 1e+16]", PromptJson.Dumps(new JsonArray(1.0, 0.00001, 1e16)));
     }
 
     [Theory]

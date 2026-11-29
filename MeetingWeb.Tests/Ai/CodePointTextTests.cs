@@ -3,7 +3,7 @@ using MeetingWeb.Services.Ai;
 
 namespace MeetingWeb.Tests.Ai;
 
-public class PyTextTests
+public class CodePointTextTests
 {
     [Theory]
     [InlineData("", "", "", new string[] { })]
@@ -12,9 +12,9 @@ public class PyTextTests
     [InlineData("\u0085\u00a0😀\u2029", "😀", "\u0085\u00a0😀", new[] { "😀" })]
     public void Whitespace_matches_python(string text, string stripped, string rightStripped, string[] words)
     {
-        Assert.Equal(stripped, PyText.Strip(text));
-        Assert.Equal(rightStripped, PyText.RStrip(text));
-        Assert.Equal(words, PyText.SplitWhitespace(text));
+        Assert.Equal(stripped, CodePointText.Strip(text));
+        Assert.Equal(rightStripped, CodePointText.RStrip(text));
+        Assert.Equal(words, CodePointText.SplitWhitespace(text));
     }
 
     [Theory]
@@ -24,7 +24,7 @@ public class PyTextTests
     [InlineData(0x200b, false)]
     [InlineData(0xfeff, false)]
     public void Space_includes_python_information_separators(int value, bool expected) =>
-        Assert.Equal(expected, PyText.IsSpace(new Rune(value)));
+        Assert.Equal(expected, CodePointText.IsSpace(new Rune(value)));
 
     [Theory]
     [InlineData("", new string[] { }, new string[] { })]
@@ -33,8 +33,8 @@ public class PyTextTests
     [InlineData("a\u001fb", new[] { "a\u001fb" }, new[] { "a\u001fb" })]
     public void Lines_preserve_python_terminal_separator_rules(string text, string[] lines, string[] kept)
     {
-        Assert.Equal(lines, PyText.SplitLines(text));
-        Assert.Equal(kept, PyText.SplitLines(text, true));
+        Assert.Equal(lines, CodePointText.SplitLines(text));
+        Assert.Equal(kept, CodePointText.SplitLines(text, true));
     }
 
     [Theory]
@@ -50,8 +50,8 @@ public class PyTextTests
     [InlineData('\u2029')]
     public void All_python_line_separators_are_recognized(char separator)
     {
-        Assert.Equal(new[] { "😀", "son" }, PyText.SplitLines($"😀{separator}son{separator}"));
-        Assert.Equal(new[] { $"😀{separator}", $"son{separator}" }, PyText.SplitLines($"😀{separator}son{separator}", true));
+        Assert.Equal(new[] { "😀", "son" }, CodePointText.SplitLines($"😀{separator}son{separator}"));
+        Assert.Equal(new[] { $"😀{separator}", $"son{separator}" }, CodePointText.SplitLines($"😀{separator}son{separator}", true));
     }
 
     [Theory]
@@ -62,8 +62,8 @@ public class PyTextTests
     [InlineData("😀İx", -8, "")]
     public void Prefix_counts_code_points_like_a_python_slice(string text, int count, string expected)
     {
-        Assert.Equal(text.EnumerateRunes().Count(), PyText.Length(text));
-        Assert.Equal(expected, PyText.Prefix(text, count));
+        Assert.Equal(text.EnumerateRunes().Count(), CodePointText.Length(text));
+        Assert.Equal(expected, CodePointText.Prefix(text, count));
     }
 
     [Theory]
@@ -74,7 +74,7 @@ public class PyTextTests
     [InlineData(0x301, false)]
     [InlineData(0x1f600, false)]
     public void Alnum_includes_all_letter_and_number_categories(int value, bool expected) =>
-        Assert.Equal(expected, PyText.IsAlnum(new Rune(value)));
+        Assert.Equal(expected, CodePointText.IsAlnum(new Rune(value)));
 
     [Theory]
     [InlineData("Straße ẞ", "strasse ss")]
@@ -82,5 +82,5 @@ public class PyTextTests
     [InlineData("İﬁևﬓ", "i\u0307fiեւմն")]
     [InlineData("ΐᾈᾲ", "ι\u0308\u0301ἀιὰι")]
     public void Casefold_expands_latin_greek_and_armenian(string text, string expected) =>
-        Assert.Equal(expected, PyText.CaseFold(text));
+        Assert.Equal(expected, CodePointText.CaseFold(text));
 }

@@ -32,7 +32,7 @@ public sealed class FfmpegAudioTools(string ffmpegPath = "ffmpeg", string ffprob
     public async Task<double> DurationSecondsAsync(string audio, CancellationToken ct)
     {
         var result = await RunAsync(ffprobePath, "ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", audio], _shortTimeout, true, ct);
-        try { return double.Parse(PyText.Strip(result.Output), NumberStyles.Float, CultureInfo.InvariantCulture); }
+        try { return double.Parse(CodePointText.Strip(result.Output), NumberStyles.Float, CultureInfo.InvariantCulture); }
         catch (FormatException) { throw new AudioToolException($"ffprobe failed: exit code {result.ExitCode}"); }
     }
 

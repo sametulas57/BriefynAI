@@ -1,4 +1,3 @@
-using System.Net;
 using MeetingWeb.Models;
 using MeetingWeb.Services.Ai;
 using MeetingWeb.Tests.Infrastructure;
@@ -60,7 +59,7 @@ public class DotNetAiEngineSummaryTests
     [InlineData("provider", "IOException")]
     [InlineData("key", "InvalidOperationException")]
     [InlineData("json", "JsonException")]
-    public async Task Summary_failure_returns_500_and_logs_only_the_error_type(string failure, string expectedType)
+    public async Task Summary_failure_throws_summary_failed_and_logs_only_the_error_type(string failure, string expectedType)
     {
         var capture = new CapturingLoggerProvider();
         using var logs = new LoggerFactory([capture]);
@@ -72,10 +71,10 @@ public class DotNetAiEngineSummaryTests
         var factory = new FakeFactory(llm) { Error = failure == "key" ? new InvalidOperationException(Transcript + Partial) : null };
         var engine = new DotNetAiEngine(factory, null!, logs.CreateLogger<DotNetAiEngine>());
 
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => engine.SummarizeAsync(Transcript));
+        var error = await Assert.ThrowsAsync<AiEngineException>(() => engine.SummarizeAsync(Transcript));
 
-        Assert.Equal(HttpStatusCode.InternalServerError, error.StatusCode);
-        Assert.Equal("AI engine summary failed", error.Message);
+        Assert.Equal(AiEngineFailure.SummaryFailed, error.Failure);
+        Assert.Equal("AI engine: SummaryFailed", error.Message);
         Assert.Null(error.InnerException);
         Assert.Equal("Summarization failed: " + expectedType, Assert.Single(capture.Lines).Trim());
         Assert.Equal(LlmTask.Summary, Assert.Single(factory.Tasks));
@@ -102,8 +101,8 @@ public class DotNetAiEngineSummaryTests
         }
         else
         {
-            var error = await Assert.ThrowsAsync<HttpRequestException>(() => engine.SummarizeAsync(Transcript, source.Token));
-            Assert.Equal(HttpStatusCode.InternalServerError, error.StatusCode);
+            var error = await Assert.ThrowsAsync<AiEngineException>(() => engine.SummarizeAsync(Transcript, source.Token));
+            Assert.Equal(AiEngineFailure.SummaryFailed, error.Failure);
             Assert.Equal("Summarization failed: OperationCanceledException", Assert.Single(capture.Lines).Trim());
             AssertPrivateAbsent(capture, error.ToString());
         }

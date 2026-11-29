@@ -59,7 +59,7 @@ public sealed class ArchiveAnswerer(ILlmClient llm)
     public async Task<JsonElement> AnswerAsync(string question, IReadOnlyList<AiAnswerPassage> parts, CancellationToken ct)
     {
         if (parts.Count == 0) return NotFound();
-        var content = PythonJson.Dumps(new JsonObject
+        var content = PromptJson.Dumps(new JsonObject
         {
             ["soru"] = question,
             ["parcalar"] = new JsonArray(parts.Select(p => (JsonNode)new JsonObject
@@ -84,20 +84,20 @@ public sealed class ArchiveAnswerer(ILlmClient llm)
             {
                 if (item.ValueKind != JsonValueKind.Object ||
                     !item.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String || !partIds.Contains(id.GetString()!) ||
-                    !item.TryGetProperty("alinti", out var quote) || quote.ValueKind != JsonValueKind.String || PyText.Strip(quote.GetString()!).Length == 0)
+                    !item.TryGetProperty("alinti", out var quote) || quote.ValueKind != JsonValueKind.String || CodePointText.Strip(quote.GetString()!).Length == 0)
                     continue;
                 evidence.Add(new JsonObject { ["id"] = id.GetString(), ["alinti"] = quote.GetString() });
             }
         if (!raw.TryGetProperty("yeterli_bilgi", out var enough) || enough.ValueKind != JsonValueKind.True || evidence.Count == 0 ||
-            !raw.TryGetProperty("cevap", out var answer) || answer.ValueKind != JsonValueKind.String || PyText.Strip(answer.GetString()!).Length == 0)
+            !raw.TryGetProperty("cevap", out var answer) || answer.ValueKind != JsonValueKind.String || CodePointText.Strip(answer.GetString()!).Length == 0)
             return NotFound();
         var note = raw.TryGetProperty("belirsiz_not", out var noteField) && noteField.ValueKind == JsonValueKind.String
-            ? PyText.Strip(noteField.GetString()!) : null;
+            ? CodePointText.Strip(noteField.GetString()!) : null;
         return JsonSerializer.SerializeToElement(new JsonObject
         {
             ["yeterli_bilgi"] = true,
             ["kanitlar"] = evidence,
-            ["cevap"] = PyText.Strip(answer.GetString()!),
+            ["cevap"] = CodePointText.Strip(answer.GetString()!),
             ["belirsiz_not"] = string.IsNullOrEmpty(note) ? null : note
         });
     }

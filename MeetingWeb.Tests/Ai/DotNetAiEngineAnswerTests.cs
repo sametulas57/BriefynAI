@@ -1,6 +1,5 @@
 // test_answer_endpoint_needs_the_key is not ported: no inter-service key exists inside .NET.
 // The extra JSON field rejection case has no counterpart in the typed IAiEngine request.
-using System.Net;
 using System.Text.Json;
 using MeetingWeb.Services.Ai;
 using MeetingWeb.Services.ArchiveSearch;
@@ -55,9 +54,9 @@ public class DotNetAiEngineAnswerTests
         var factory = new FakeFactory(new FakeLlm());
         using var logs = new LoggerFactory();
         var engine = new DotNetAiEngine(factory, null!, logs.CreateLogger<DotNetAiEngine>());
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() => engine.AnswerAsync(question, parts));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, error.StatusCode);
-        Assert.Equal("AI engine rejected the request", error.Message);
+        var error = await Assert.ThrowsAsync<AiEngineException>(() => engine.AnswerAsync(question, parts));
+        Assert.Equal(AiEngineFailure.AnswerRejected, error.Failure);
+        Assert.Equal("AI engine: AnswerRejected", error.Message);
         Assert.Null(error.InnerException);
         Assert.Empty(factory.Tasks);
     }
@@ -92,10 +91,10 @@ public class DotNetAiEngineAnswerTests
         using var logs = new LoggerFactory([capture]);
         var llm = new FakeLlm { Error = new IOException(Question + Parts[1].Metin + Good) };
         var factory = new FakeFactory(llm) { Error = missingKey ? new InvalidOperationException(Question + Good) : null };
-        var error = await Assert.ThrowsAsync<HttpRequestException>(() =>
+        var error = await Assert.ThrowsAsync<AiEngineException>(() =>
             new DotNetAiEngine(factory, null!, logs.CreateLogger<DotNetAiEngine>()).AnswerAsync(Question, Parts));
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
-        Assert.Equal("AI engine answer failed", error.Message);
+        Assert.Equal(AiEngineFailure.AnswerFailed, error.Failure);
+        Assert.Equal("AI engine: AnswerFailed", error.Message);
         Assert.Null(error.InnerException);
         Assert.Equal("Answer failed: " + (missingKey ? "InvalidOperationException" : "IOException"), Assert.Single(capture.Lines).Trim());
         AssertPrivateAbsent(capture, error.ToString());
@@ -128,7 +127,7 @@ public class DotNetAiEngineAnswerTests
             Assert.Empty(capture.Lines);
         }
         else
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Assert.ThrowsAsync<HttpRequestException>(() => engine.AnswerAsync(Question, Parts, source.Token))).StatusCode);
+            Assert.Equal(AiEngineFailure.AnswerFailed, (await Assert.ThrowsAsync<AiEngineException>(() => engine.AnswerAsync(Question, Parts, source.Token))).Failure);
         Assert.Equal(source.Token, llm.Token);
     }
 
@@ -149,7 +148,7 @@ public class DotNetAiEngineAnswerTests
         {
             Assert.Null(result.Answer);
             Assert.Empty(result.Sources);
-            Assert.Contains(capture.Lines, line => line.Trim() == "Archive answer failed: HTTP 503");
+            Assert.Contains(capture.Lines, line => line.Trim() == "Archive answer failed: AnswerFailed");
         }
         else
         {

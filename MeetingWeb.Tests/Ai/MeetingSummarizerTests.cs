@@ -27,11 +27,11 @@ public class MeetingSummarizerTests
     public void Merge_instruction_matches_python_golden() => Assert.Equal(MeetingSummarizer.MergeInstruction, Golden("summarizer_merge_instruction.txt"));
 
     [Fact]
-    public void Schema_matches_python_golden() => Assert.Equal(Golden("summarizer_schema.json"), PythonJson.Dumps(MeetingSummarizer.Schema()));
+    public void Schema_matches_python_golden() => Assert.Equal(Golden("summarizer_schema.json"), PromptJson.Dumps(MeetingSummarizer.Schema()));
 
     [Fact]
     public void Split_text_matches_python_golden() => Assert.Equal(Golden("summarizer_split.json"),
-        PythonJson.Dumps(JsonSerializer.SerializeToNode(MeetingSummarizer.SplitText(Transcript, 120))!));
+        PromptJson.Dumps(JsonSerializer.SerializeToNode(MeetingSummarizer.SplitText(Transcript, 120))!));
 
     [Fact]
     public void Backend_format_matches_python_golden() => Assert.Equal(Golden("summarizer_backend.json"),
@@ -137,7 +137,7 @@ public class MeetingSummarizerTests
         var call = Assert.Single(llm.Calls);
         Assert.Equal(MeetingSummarizer.System, call.System);
         Assert.Equal([new LlmMessage("user", "Toplantı dökümü:\n\nKısa toplantı.")], call.Messages);
-        Assert.Equal(PythonJson.Dumps(MeetingSummarizer.Schema()), PythonJson.Dumps(call.Schema));
+        Assert.Equal(PromptJson.Dumps(MeetingSummarizer.Schema()), PromptJson.Dumps(call.Schema));
         Assert.Equal(source.Token, call.Token);
     }
 
@@ -168,7 +168,7 @@ public class MeetingSummarizerTests
         Assert.All(llm.Calls, call =>
         {
             Assert.Equal(MeetingSummarizer.System, call.System);
-            Assert.Equal(PythonJson.Dumps(MeetingSummarizer.Schema()), PythonJson.Dumps(call.Schema));
+            Assert.Equal(PromptJson.Dumps(MeetingSummarizer.Schema()), PromptJson.Dumps(call.Schema));
             Assert.Equal(source.Token, call.Token);
             Assert.Equal("user", Assert.Single(call.Messages).Role);
         });
@@ -237,7 +237,7 @@ public class MeetingSummarizerTests
         }
     }
 
-    internal static string BackendJson(AiSummaryData summary) => PythonJson.Dumps(new JsonObject
+    internal static string BackendJson(AiSummaryData summary) => PromptJson.Dumps(new JsonObject
     {
         ["toplanti_konusu"] = summary.ToplantiKonusu,
         ["gorusulen_konular"] = JsonSerializer.SerializeToNode(summary.GorusulenKonular),

@@ -29,7 +29,7 @@ public sealed class AzureTranscriber : ITranscriber
         _maxAttempts = maxAttempts;
         _delay = delay ?? Task.Delay;
         _now = now ?? (() => DateTimeOffset.UtcNow);
-        _definition = PythonJson.Dumps(new JsonObject
+        _definition = PromptJson.Dumps(new JsonObject
         {
             ["locales"] = new JsonArray(locale),
             ["diarization"] = new JsonObject { ["enabled"] = true, ["maxSpeakers"] = maxSpeakers }
@@ -95,7 +95,7 @@ public sealed class AzureTranscriber : ITranscriber
     }
 
     private static string Text(JsonElement phrase) =>
-        phrase.TryGetProperty("text", out var text) ? PyText.Strip(text.GetString()!) : "";
+        phrase.TryGetProperty("text", out var text) ? CodePointText.Strip(text.GetString()!) : "";
 
     private static string FormatTranscript(JsonElement result)
     {

@@ -61,25 +61,25 @@ public sealed class SpeakerSuggester(ILlmClient llm, int maxChars = 24000)
         var labels = Labels(transcript);
         if (labels.Count < 2) return [];
         var text = transcript;
-        if (PyText.Length(text) > maxChars)
+        if (CodePointText.Length(text) > maxChars)
         {
             var lines = new StringBuilder();
             var length = 0;
-            foreach (var line in PyText.SplitLines(text, keepEnds: true))
+            foreach (var line in CodePointText.SplitLines(text, keepEnds: true))
             {
-                var lineLength = PyText.Length(line);
+                var lineLength = CodePointText.Length(line);
                 if (length + lineLength > maxChars) break;
                 lines.Append(line);
                 length += lineLength;
             }
-            text = lines.Length > 0 ? lines.ToString() : PyText.Prefix(transcript, maxChars);
+            text = lines.Length > 0 ? lines.ToString() : CodePointText.Prefix(transcript, maxChars);
         }
         var result = await llm.CompleteJsonAsync(System,
             [new LlmMessage("user", "Konuşmacılar: " + string.Join(", ", labels) + "\n\nToplantı dökümü:\n\n" + text)], Schema(), ct);
         if (result.ValueKind != JsonValueKind.Object) throw new JsonException("Speaker suggestions must be an object");
         Dictionary<string, AiSpeakerSuggestion> suggestions = new(StringComparer.Ordinal);
         if (!result.TryGetProperty("oneriler", out var items) || items.ValueKind != JsonValueKind.Array) return suggestions;
-        var transcriptWords = PyText.SplitWhitespace(TranscriptText.NormaliseText(transcript)).ToHashSet(StringComparer.Ordinal);
+        var transcriptWords = CodePointText.SplitWhitespace(TranscriptText.NormaliseText(transcript)).ToHashSet(StringComparer.Ordinal);
         foreach (var item in items.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.Object) continue;
@@ -88,17 +88,17 @@ public sealed class SpeakerSuggester(ILlmClient llm, int maxChars = 24000)
             var reason = String(item, "gerekce");
             var number = label == null ? null : Number.Match(label);
             if (number?.Success == true) label = "Konuşmacı " + number.Value;
-            if (name != null && PyText.CaseFold(PyText.Strip(name)) == "null") continue;
+            if (name != null && CodePointText.CaseFold(CodePointText.Strip(name)) == "null") continue;
             if (label == null || !labels.Contains(label) || suggestions.ContainsKey(label) || name == null || reason == null) continue;
             if (name.Contains(':') || name.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format)) continue;
-            name = PyText.Strip(name);
-            if (name.Length == 0 || PyText.Length(name) > 60 || NumberedName.IsMatch(name)) continue;
-            var words = PyText.SplitWhitespace(TranscriptText.NormaliseText(name));
+            name = CodePointText.Strip(name);
+            if (name.Length == 0 || CodePointText.Length(name) > 60 || NumberedName.IsMatch(name)) continue;
+            var words = CodePointText.SplitWhitespace(TranscriptText.NormaliseText(name));
             if (words.Count == 0 || words.Any(word => !transcriptWords.Contains(word))) continue;
             suggestions[label] = new AiSpeakerSuggestion
             {
                 Ad = name,
-                Gerekce = PyText.Prefix(string.Join(" ", PyText.SplitWhitespace(reason)), 200)
+                Gerekce = CodePointText.Prefix(string.Join(" ", CodePointText.SplitWhitespace(reason)), 200)
             };
         }
         return suggestions;

@@ -142,7 +142,7 @@ public class ArchiveAnswererTests
     public void System_matches_golden() => Assert.Equal(ArchiveAnswerer.System, Golden("answerer_system.txt"));
 
     [Fact]
-    public void Schema_matches_python_golden() => Assert.Equal(Golden("answerer_schema.json"), PythonJson.Dumps(ArchiveAnswerer.Schema()));
+    public void Schema_matches_python_golden() => Assert.Equal(Golden("answerer_schema.json"), PromptJson.Dumps(ArchiveAnswerer.Schema()));
 
     [Fact]
     public async Task User_content_matches_python_golden()

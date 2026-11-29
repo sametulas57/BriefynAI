@@ -61,7 +61,7 @@ public class GoldSetTests
             .Select(m => m.Key).Order().ToArray();
         Assert.Equal(new[] { "A7", "B3" }, hidden);
         foreach (var id in hidden)
-            Assert.DoesNotContain("asistan", GoldSet.Norm(PythonJson.Dumps(System.Text.Json.Nodes.JsonNode.Parse(Meetings[id].GetProperty("ozet").GetRawText())!)));
+            Assert.DoesNotContain("asistan", GoldSet.Norm(PromptJson.Dumps(System.Text.Json.Nodes.JsonNode.Parse(Meetings[id].GetProperty("ozet").GetRawText())!)));
     }
 
     [Fact]

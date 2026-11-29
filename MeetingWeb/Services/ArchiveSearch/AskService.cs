@@ -99,9 +99,9 @@ public sealed class AskService(
                 string.IsNullOrEmpty(uncertain) ? null : uncertain, sources);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (HttpRequestException ex) when (ex.StatusCode is not null)
+        catch (AiEngineException ex)
         {
-            logger.LogWarning("Archive answer failed: HTTP {StatusCode}", (int)ex.StatusCode.Value);
+            logger.LogWarning("Archive answer failed: {Failure}", ex.Failure);
             return Result(AskStatus.Busy, found.MeetingsSearched);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException or NotSupportedException)

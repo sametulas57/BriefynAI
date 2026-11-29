@@ -50,7 +50,7 @@ public sealed class FakeAiEngine : IAiEngine
     {
         RecordRequest("api/summarize", JsonSerializer.Serialize(new { transkript = transcript }));
         Respond();
-        if (!IsSuccess) throw new HttpRequestException($"AI engine summary failed: HTTP {(int)Status}", null, Status);
+        if (!IsSuccess) throw new AiEngineException(AiEngineFailure.SummaryFailed);
         var ai = JsonSerializer.Deserialize<AiApiResponse>(Body, ResponseOptions);
         return Task.FromResult(ai is { Success: true } ? ai.Summary : null);
     }
@@ -71,7 +71,7 @@ public sealed class FakeAiEngine : IAiEngine
         };
         RecordRequest("api/answer", JsonSerializer.Serialize(payload));
         Respond();
-        if (!IsSuccess) throw new HttpRequestException($"AI engine answer failed: HTTP {(int)Status}", null, Status);
+        if (!IsSuccess) throw new AiEngineException(AiEngineFailure.AnswerFailed);
         using var document = JsonDocument.Parse(Body);
         return Task.FromResult(document.RootElement.Clone());
     }

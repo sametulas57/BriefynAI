@@ -78,7 +78,7 @@ public sealed class MeetingSummarizer(ILlmClient llm, ILogger logger, int maxCha
 
     public async Task<AiSummaryData> SummarizeAsync(string transcript, CancellationToken ct)
     {
-        if (PyText.Length(transcript) <= maxChars)
+        if (CodePointText.Length(transcript) <= maxChars)
             return ToBackendFormat(await AskAsync("Toplantı dökümü:\n\n" + transcript, ct));
 
         var parts = SplitText(transcript, maxChars);
@@ -89,7 +89,7 @@ public sealed class MeetingSummarizer(ILlmClient llm, ILogger logger, int maxCha
             var partial = await AskAsync($"Toplantı dökümünün {i + 1}/{parts.Count}. bölümü:\n\n{parts[i]}", ct);
             partials.Add(JsonNode.Parse(partial.GetRawText()));
         }
-        var merged = await AskAsync(MergeInstruction + "\n\nKısmi özetler:\n" + PythonJson.Dumps(partials), ct);
+        var merged = await AskAsync(MergeInstruction + "\n\nKısmi özetler:\n" + PromptJson.Dumps(partials), ct);
         return ToBackendFormat(merged);
     }
 
@@ -99,20 +99,20 @@ public sealed class MeetingSummarizer(ILlmClient llm, ILogger logger, int maxCha
     public static IReadOnlyList<string> SplitText(string text, int maxChars)
     {
         var sentences = text.Replace("\n", " ").Split(". ", StringSplitOptions.None)
-            .Where(s => PyText.Strip(s).Length > 0).Select(s => PyText.Strip(s) + ".");
+            .Where(s => CodePointText.Strip(s).Length > 0).Select(s => CodePointText.Strip(s) + ".");
         List<string> parts = [];
         var current = "";
         foreach (var raw in sentences)
         {
             var sentence = raw.EndsWith("..", StringComparison.Ordinal) ? raw[..^1] : raw;
-            if (current.Length > 0 && PyText.Length(current) + PyText.Length(sentence) + 1 > maxChars)
+            if (current.Length > 0 && CodePointText.Length(current) + CodePointText.Length(sentence) + 1 > maxChars)
             {
-                parts.Add(PyText.Strip(current));
+                parts.Add(CodePointText.Strip(current));
                 current = "";
             }
             current += sentence + " ";
         }
-        if (PyText.Strip(current).Length > 0) parts.Add(PyText.Strip(current));
+        if (CodePointText.Strip(current).Length > 0) parts.Add(CodePointText.Strip(current));
         return parts;
     }
 
@@ -123,14 +123,14 @@ public sealed class MeetingSummarizer(ILlmClient llm, ILogger logger, int maxCha
         foreach (var action in Array(summary, "aksiyon_maddeleri"))
         {
             if (action.ValueKind != JsonValueKind.Object) continue;
-            var text = PyText.Strip(Text(action, "ne"));
+            var text = CodePointText.Strip(Text(action, "ne"));
             if (action.TryGetProperty("kim", out var owner) && IsTruthy(owner)) text = Display(owner) + ": " + text;
             if (action.TryGetProperty("ne_zaman", out var deadline) && IsTruthy(deadline)) text += " (" + Display(deadline) + ")";
             actions.Add(text);
         }
         return new AiSummaryData
         {
-            ToplantiKonusu = PyText.Strip(Text(summary, "toplanti_konusu")),
+            ToplantiKonusu = CodePointText.Strip(Text(summary, "toplanti_konusu")),
             GorusulenKonular = Strings(summary, "gorusulen_konular"),
             AlinanKararlar = Strings(summary, "alinan_kararlar"),
             BekleyenKonular = Strings(summary, "bekleyen_konular"),

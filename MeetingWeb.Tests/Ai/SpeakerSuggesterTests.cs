@@ -48,7 +48,7 @@ public class SpeakerSuggesterTests
             var call = Assert.Single(llm.Calls);
             Assert.Equal(new LlmMessage("user", content.GetString()!), Assert.Single(call.Messages));
             Assert.Equal(SpeakerSuggester.System, call.System);
-            Assert.Equal(PythonJson.Dumps(SpeakerSuggester.Schema()), PythonJson.Dumps(call.Schema));
+            Assert.Equal(PromptJson.Dumps(SpeakerSuggester.Schema()), PromptJson.Dumps(call.Schema));
             Assert.Equal(source.Token, call.Token);
         }
     }
@@ -57,7 +57,7 @@ public class SpeakerSuggesterTests
     public void Prompt_and_schema_match_python_bytes()
     {
         Assert.Equal(Encoding.UTF8.GetBytes(TranscriptTextTests.Golden("speaker_system.txt")), Encoding.UTF8.GetBytes(SpeakerSuggester.System));
-        Assert.Equal(Encoding.UTF8.GetBytes(TranscriptTextTests.Golden("speaker_schema.json")), Encoding.UTF8.GetBytes(PythonJson.Dumps(SpeakerSuggester.Schema())));
+        Assert.Equal(Encoding.UTF8.GetBytes(TranscriptTextTests.Golden("speaker_schema.json")), Encoding.UTF8.GetBytes(PromptJson.Dumps(SpeakerSuggester.Schema())));
         Assert.Contains("hitap edilen kişi", SpeakerSuggester.System);
         var schema = SpeakerSuggester.Schema();
         schema["type"] = "number";
@@ -149,7 +149,8 @@ public class SpeakerSuggesterTests
     {
         var factory = new FakeFactory { Client = new MeetingSummarizerTests.FakeLlm() };
         var engine = new DotNetAiEngine(factory, null!, NullLogger<DotNetAiEngine>.Instance);
-        await Assert.ThrowsAsync<HttpRequestException>(() => engine.AnswerAsync("\x1c\x1f", []));
+        var error = await Assert.ThrowsAsync<AiEngineException>(() => engine.AnswerAsync("\x1c\x1f", []));
+        Assert.Equal(AiEngineFailure.AnswerRejected, error.Failure);
         Assert.Empty(factory.Tasks);
     }
 

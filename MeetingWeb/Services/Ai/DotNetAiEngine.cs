@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -33,7 +32,7 @@ public sealed class DotNetAiEngine(ILlmClientFactory llms, ITranscriberFactory t
                     throw new InvalidDataException("Speaker file is too large.");
                 }
                 try { speakersVtt = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(data, 0, count); }
-                catch (DecoderFallbackException) { /* Ignore invalid UTF-8, like Python; ParseVtt handles the BOM. */ }
+                catch (DecoderFallbackException) { /* Invalid UTF-8 is ignored (the transcript is made without speaker names); ParseVtt handles the BOM. */ }
             }
 
             var hasVtt = !string.IsNullOrEmpty(speakersVtt);
@@ -85,28 +84,28 @@ public sealed class DotNetAiEngine(ILlmClientFactory llms, ITranscriberFactory t
         catch (Exception ex)
         {
             logger.LogError("Summarization failed: {Error}", ex.GetType().Name);
-            throw new HttpRequestException("AI engine summary failed", null, HttpStatusCode.InternalServerError);
+            throw new AiEngineException(AiEngineFailure.SummaryFailed);
         }
     }
 
     public async Task<JsonElement> AnswerAsync(string question, IReadOnlyList<AiAnswerPassage> passages, CancellationToken ct = default)
     {
-        if (PyText.Length(question) > 500 || PyText.Strip(question).Length == 0 || passages.Count > 40 ||
-            passages.Any(p => !PartId.IsMatch(p.Id) || PyText.Length(p.Toplanti) > 300 || !Date.IsMatch(p.Tarih) ||
-                PyText.Length(p.Tur) > 20 || PyText.Length(p.Metin) is < 1 or > 4000) ||
-            passages.Sum(p => PyText.Length(p.Metin)) > 24000)
-            throw new HttpRequestException("AI engine rejected the request", null, HttpStatusCode.UnprocessableEntity);
+        if (CodePointText.Length(question) > 500 || CodePointText.Strip(question).Length == 0 || passages.Count > 40 ||
+            passages.Any(p => !PartId.IsMatch(p.Id) || CodePointText.Length(p.Toplanti) > 300 || !Date.IsMatch(p.Tarih) ||
+                CodePointText.Length(p.Tur) > 20 || CodePointText.Length(p.Metin) is < 1 or > 4000) ||
+            passages.Sum(p => CodePointText.Length(p.Metin)) > 24000)
+            throw new AiEngineException(AiEngineFailure.AnswerRejected);
 
         try
         {
             var answerer = new ArchiveAnswerer(llms.Create(LlmTask.Answer));
-            return await answerer.AnswerAsync(PyText.Strip(question), passages, ct);
+            return await answerer.AnswerAsync(CodePointText.Strip(question), passages, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             logger.LogError("Answer failed: {Error}", ex.GetType().Name);
-            throw new HttpRequestException("AI engine answer failed", null, HttpStatusCode.ServiceUnavailable);
+            throw new AiEngineException(AiEngineFailure.AnswerFailed);
         }
     }
 

@@ -39,7 +39,7 @@ public class TranscriptTextTests
                 .Select(pair => new string?[] { pair.Speaker, pair.Text }).ToArray(),
             "format" => TranscriptText.FormatLines(input.GetProperty("pairs").EnumerateArray()
                 .Select(pair => (pair[0].GetString(), pair[1].GetString()!)).ToArray()),
-            "casefold" => PyText.CaseFold(text),
+            "casefold" => CodePointText.CaseFold(text),
             _ => throw new ArgumentException(name)
         };
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected.GetRawText()), JsonSerializer.SerializeToNode(actual)),
@@ -55,7 +55,7 @@ public class TranscriptTextTests
             ["HALLUCINATED_PHRASES"] = JsonSerializer.SerializeToNode(TranscriptText.HallucinatedPhrases)
         };
         var expected = Golden("transcript_constants.json");
-        Assert.Equal(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(PythonJson.Dumps(actual)));
+        Assert.Equal(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(PromptJson.Dumps(actual)));
     }
 
     internal static string Golden(string name)

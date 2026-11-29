@@ -96,7 +96,7 @@ public sealed class GroqClient : ITranscriptionClient
     public async Task<string> TranscribeAsync(string audioPath, string model, string language, string prompt, CancellationToken ct)
     {
         using var result = await TranscriptionAsync(audioPath, model, language, prompt, "json", ct);
-        return result.RootElement.TryGetProperty("text", out var text) ? PyText.Strip(text.GetString()!) : "";
+        return result.RootElement.TryGetProperty("text", out var text) ? CodePointText.Strip(text.GetString()!) : "";
     }
 
     public async Task<IReadOnlyList<TranscriptSegment>> TranscribeSegmentsAsync(string audioPath, string model, string language, string prompt, CancellationToken ct)
@@ -104,7 +104,7 @@ public sealed class GroqClient : ITranscriptionClient
         using var result = await TranscriptionAsync(audioPath, model, language, prompt, "verbose_json", ct);
         if (!result.RootElement.TryGetProperty("segments", out var segments)) return [];
         return segments.EnumerateArray().Select(segment => new TranscriptSegment(
-            segment.GetProperty("start").GetDouble(), segment.GetProperty("end").GetDouble(), PyText.Strip(segment.GetProperty("text").GetString()!))).ToArray();
+            segment.GetProperty("start").GetDouble(), segment.GetProperty("end").GetDouble(), CodePointText.Strip(segment.GetProperty("text").GetString()!))).ToArray();
     }
 
     public async Task<JsonElement> ChatJsonAsync(string model, IReadOnlyList<LlmMessage> messages, JsonObject schema, CancellationToken ct)
@@ -123,8 +123,8 @@ public sealed class GroqClient : ITranscriptionClient
         if (model.StartsWith("qwen/", StringComparison.Ordinal))
             body["reasoning_format"] = "hidden"; // qwen3 thinks first; keep only the answer
 
-        // Same bytes as Python's httpx (raw UTF-8, compact), not System.Text.Json's \uXXXX escapes.
-        HttpContent Content() => new StringContent(PythonJson.Dumps(body, compact: true), Encoding.UTF8, "application/json");
+        // Raw UTF-8 and compact, not System.Text.Json's \uXXXX escapes (see PromptJson).
+        HttpContent Content() => new StringContent(PromptJson.Dumps(body, compact: true), Encoding.UTF8, "application/json");
         var response = await PostAsync("chat/completions", Content, ct);
         if ((int)response.StatusCode == 400)
         {
@@ -132,7 +132,7 @@ public sealed class GroqClient : ITranscriptionClient
             // Some models do not support strict schemas: fall back to JSON mode with the schema in the prompt.
             body["response_format"] = new JsonObject { ["type"] = "json_object" };
             body["messages"]![0]!["content"] = messages[0].Content
-                + "\nYalnız şu JSON şemasına uyan bir nesne döndür: " + PythonJson.Dumps(schema);
+                + "\nYalnız şu JSON şemasına uyan bir nesne döndür: " + PromptJson.Dumps(schema);
             response = await PostAsync("chat/completions", Content, ct);
         }
         using (response)
@@ -172,112 +172,5 @@ public static class RetryAfter
         }
         // Python's max(0, min(nan, cap)) returns zero.
         return TimeSpan.FromSeconds(double.IsNaN(wait) ? 0 : Math.Max(0, Math.Min(wait, capSeconds)));
-    }
-}
-
-public static class PythonJson
-{
-    // compact = httpx's request encoding: json.dumps(ensure_ascii=False, separators=(",", ":")).
-    public static string Dumps(JsonNode node, bool compact = false)
-    {
-        var result = new StringBuilder();
-        Write(node, result, compact ? "," : ", ", compact ? ":" : ": ");
-        return result.ToString();
-    }
-
-    private static void Write(JsonNode? node, StringBuilder result, string itemSeparator, string keySeparator)
-    {
-        switch (node)
-        {
-            case null:
-                result.Append("null");
-                break;
-            case JsonObject obj:
-                result.Append('{');
-                var first = true;
-                foreach (var (key, value) in obj)
-                {
-                    if (!first) result.Append(itemSeparator);
-                    first = false;
-                    WriteString(key, result);
-                    result.Append(keySeparator);
-                    Write(value, result, itemSeparator, keySeparator);
-                }
-                result.Append('}');
-                break;
-            case JsonArray array:
-                result.Append('[');
-                for (var i = 0; i < array.Count; i++)
-                {
-                    if (i > 0) result.Append(itemSeparator);
-                    Write(array[i], result, itemSeparator, keySeparator);
-                }
-                result.Append(']');
-                break;
-            default:
-                if (node.GetValueKind() == JsonValueKind.String)
-                    WriteString(node.GetValue<string>(), result);
-                else if (node.GetValueKind() == JsonValueKind.Number)
-                    result.Append(Number((JsonValue)node));
-                else
-                    result.Append(node.ToJsonString());
-                break;
-        }
-    }
-
-    private static string Number(JsonValue value)
-    {
-        var raw = value.ToJsonString();
-        var floating = value.TryGetValue<JsonElement>(out _)
-            ? raw.IndexOfAny(['.', 'e', 'E']) >= 0
-            : value.TryGetValue<double>(out _) || value.TryGetValue<float>(out _) || value.TryGetValue<decimal>(out _);
-        if (!floating) return raw;
-
-        var number = double.Parse(raw, CultureInfo.InvariantCulture);
-        if (double.IsPositiveInfinity(number)) return "Infinity";
-        if (double.IsNegativeInfinity(number)) return "-Infinity";
-        var sign = double.IsNegative(number) ? "-" : "";
-        var shortest = Math.Abs(number).ToString("R", CultureInfo.InvariantCulture);
-        var scientific = shortest.Split('E');
-        var mantissa = scientific[0];
-        var exponent = scientific.Length == 2 ? int.Parse(scientific[1], CultureInfo.InvariantCulture) : 0;
-        var point = mantissa.IndexOf('.');
-        var digits = mantissa.Replace(".", "");
-        var significant = digits.TrimStart('0');
-        var position = (point < 0 ? mantissa.Length : point) + exponent - (digits.Length - significant.Length);
-        digits = significant.TrimEnd('0');
-        if (digits.Length == 0) return sign + "0.0";
-
-        // Python uses scientific notation below 1e-4 and from 1e16, with a two-digit exponent.
-        exponent = position - 1;
-        if (exponent < -4 || exponent >= 16)
-            return sign + digits[0] + (digits.Length > 1 ? "." + digits[1..] : "") + "e"
-                + (exponent < 0 ? "-" : "+") + Math.Abs(exponent).ToString("D2", CultureInfo.InvariantCulture);
-        if (position <= 0) return sign + "0." + new string('0', -position) + digits;
-        if (position >= digits.Length) return sign + digits + new string('0', position - digits.Length) + ".0";
-        return sign + digits.Insert(position, ".");
-    }
-
-    private static void WriteString(string value, StringBuilder result)
-    {
-        result.Append('"');
-        foreach (var c in value)
-        {
-            switch (c)
-            {
-                case '"': result.Append("\\\""); break;
-                case '\\': result.Append("\\\\"); break;
-                case '\n': result.Append("\\n"); break;
-                case '\r': result.Append("\\r"); break;
-                case '\t': result.Append("\\t"); break;
-                case '\b': result.Append("\\b"); break;
-                case '\f': result.Append("\\f"); break;
-                default:
-                    if (c < ' ') result.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                    else result.Append(c);
-                    break;
-            }
-        }
-        result.Append('"');
     }
 }
