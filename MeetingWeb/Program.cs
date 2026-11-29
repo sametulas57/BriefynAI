@@ -138,6 +138,7 @@ try
     builder.Services.AddScoped<IMeetingRetryService, MeetingRetryService>();
     builder.Services.AddScoped<IActiveWorkspaceService, ActiveWorkspaceService>();
     builder.Services.AddScoped<IWorkspaceTeamService, WorkspaceTeamService>();
+    builder.Services.AddScoped<IWorkspaceCreationService, WorkspaceCreationService>();
     builder.Services.AddScoped<IWorkspaceInvitationService, WorkspaceInvitationService>();
     builder.Services.AddScoped<AppNavigationService>();
     builder.Services.AddSingleton<IAudioStorage, AudioStorage>();

@@ -14,16 +14,18 @@ namespace MeetingWeb.Pages.Auth
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly ApplicationDbContext _context;
+        private readonly IWorkspaceCreationService _workspaces;
 
         // Constructor injection for Identity and EF Core dependencies.
         public RegisterModel(
             UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
-            ApplicationDbContext context)
+            ApplicationDbContext context, IWorkspaceCreationService workspaces)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _context = context;
+            _workspaces = workspaces;
         }
 
         [BindProperty]
@@ -104,20 +106,11 @@ namespace MeetingWeb.Pages.Auth
 
                 if (result.Succeeded)
                 {
-                    // ZERO-FRICTION ONBOARDING: Automatically provision a default isolated Workspace, owned by the new user.
-                    var personalWorkspace = new MeetingWeb.Models.Workspace
-                    {
-                        Name = "Kişisel Alanım",
-                        IsPersonal = true,
-                        CreatedByUserId = user.Id
-                    };
-                    personalWorkspace.Members.Add(new WorkspaceMember { UserId = user.Id, Role = WorkspaceRole.Owner });
-                    _context.Workspaces.Add(personalWorkspace);
-                    await _context.SaveChangesAsync();
+                    var workspaceId = await _workspaces.CreatePersonalAsync(user.Id);
                     await transaction.CommitAsync();
 
                     // State management: Inject the new WorkspaceId into the user's active session.
-                    HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, personalWorkspace.Id);
+                    HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, workspaceId);
 
                     // Authenticate the user bypassing the login screen and redirect to dashboard.
                     await _signInManager.SignInAsync(user, isPersistent: false);
