@@ -45,31 +45,7 @@ namespace MeetingWeb.Services
 
             if (meeting == null) return;
 
-            // Initialize SMTP client with secure credentials using unmanaged resource disposal.
-            using var smtpClient = new SmtpClient(_emailSettings.SmtpServer)
-            {
-                Port = _emailSettings.Port,
-                Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password),
-                EnableSsl = true,
-            };
-
-            // Compose and dispatch the mail message: a plain-text body plus an HTML alternative.
-            // Mail with both parts (and real UTF-8 instead of character entities) is far less likely to be marked as spam.
-            using var mailMessage = new MailMessage
-            {
-                From = new MailAddress(_emailSettings.SenderEmail, _emailSettings.SenderName),
-                Subject = BuildSubject(meeting),
-                SubjectEncoding = Encoding.UTF8,
-                HeadersEncoding = Encoding.UTF8,
-                BodyEncoding = Encoding.UTF8,
-                IsBodyHtml = false,
-                Body = BuildSummaryText(meeting)
-            };
-            mailMessage.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(BuildSummaryHtml(meeting), Encoding.UTF8, "text/html"));
-
-            mailMessage.To.Add(toEmail);
-
-            await smtpClient.SendMailAsync(mailMessage);
+            await SendPlainAsync(toEmail, BuildSubject(meeting), BuildSummaryText(meeting), BuildSummaryHtml(meeting));
         }
 
         // The agenda is built when Hangfire runs, so the message reflects the current tasks.
@@ -79,26 +55,11 @@ namespace MeetingWeb.Services
             var series = await _context.MeetingSeries.AsNoTracking().FirstOrDefaultAsync(s => s.Id == seriesId);
             if (series == null) return;
             var agenda = await new SeriesAgendaService(_context).BuildAsync(seriesId, DisplayTime.TodayIn(DateTime.UtcNow));
-            using var smtpClient = new SmtpClient(_emailSettings.SmtpServer)
-            {
-                Port = _emailSettings.Port,
-                Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password),
-                EnableSsl = true
-            };
-            using var message = new MailMessage
-            {
-                From = new MailAddress(_emailSettings.SenderEmail, _emailSettings.SenderName),
-                Subject = "Gündem: " + string.Join(' ', series.Name.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)),
-                SubjectEncoding = Encoding.UTF8,
-                HeadersEncoding = Encoding.UTF8,
-                BodyEncoding = Encoding.UTF8,
-                IsBodyHtml = false,
-                Body = BuildSeriesAgendaText(series.Name, agenda)
-            };
-            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(BuildSeriesAgendaHtml(series.Name, agenda), Encoding.UTF8, "text/html"));
-            message.To.Add(toEmail);
-            await smtpClient.SendMailAsync(message);
+            await SendPlainAsync(toEmail, BuildSeriesAgendaSubject(series.Name), BuildSeriesAgendaText(series.Name, agenda), BuildSeriesAgendaHtml(series.Name, agenda));
         }
+
+        public static string BuildSeriesAgendaSubject(string name) =>
+            "Gündem: " + string.Join(' ', name.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
 
         public static string BuildSeriesAgendaText(string name, SeriesAgenda agenda)
         {
@@ -139,56 +100,17 @@ namespace MeetingWeb.Services
 
         public async Task SendOverdueReminderAsync(string toEmail, string fullName, IReadOnlyList<OverdueTask> tasks)
         {
-            using var smtpClient = new SmtpClient(_emailSettings.SmtpServer) { Port = _emailSettings.Port, Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password), EnableSsl = true };
-            using var mail = new MailMessage
-            {
-                From = new MailAddress(_emailSettings.SenderEmail, _emailSettings.SenderName),
-                Subject = "Briefyn AI: Geciken görevlerin var",
-                SubjectEncoding = Encoding.UTF8,
-                HeadersEncoding = Encoding.UTF8,
-                BodyEncoding = Encoding.UTF8,
-                IsBodyHtml = false,
-                Body = BuildOverdueReminderText(fullName, tasks)
-            };
-            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(BuildOverdueReminderHtml(fullName, tasks), Encoding.UTF8, "text/html"));
-            mail.To.Add(toEmail);
-            await smtpClient.SendMailAsync(mail);
+            await SendPlainAsync(toEmail, "Briefyn AI: Geciken görevlerin var", BuildOverdueReminderText(fullName, tasks), BuildOverdueReminderHtml(fullName, tasks));
         }
 
         public async Task SendPasswordResetAsync(string toEmail, string fullName, string resetUrl, string lifetimeText)
         {
-            using var smtpClient = new SmtpClient(_emailSettings.SmtpServer) { Port = _emailSettings.Port, Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password), EnableSsl = true };
-            using var mail = new MailMessage
-            {
-                From = new MailAddress(_emailSettings.SenderEmail, _emailSettings.SenderName),
-                Subject = "Briefyn AI: Şifre yenileme bağlantınız",
-                SubjectEncoding = Encoding.UTF8,
-                HeadersEncoding = Encoding.UTF8,
-                BodyEncoding = Encoding.UTF8,
-                IsBodyHtml = false,
-                Body = BuildPasswordResetText(fullName, resetUrl, lifetimeText)
-            };
-            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(BuildPasswordResetHtml(fullName, resetUrl, lifetimeText), Encoding.UTF8, "text/html"));
-            mail.To.Add(toEmail);
-            await smtpClient.SendMailAsync(mail);
+            await SendPlainAsync(toEmail, "Briefyn AI: Şifre yenileme bağlantınız", BuildPasswordResetText(fullName, resetUrl, lifetimeText), BuildPasswordResetHtml(fullName, resetUrl, lifetimeText));
         }
 
         public async Task SendPasswordChangedAsync(string toEmail, string fullName)
         {
-            using var smtpClient = new SmtpClient(_emailSettings.SmtpServer) { Port = _emailSettings.Port, Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password), EnableSsl = true };
-            using var mail = new MailMessage
-            {
-                From = new MailAddress(_emailSettings.SenderEmail, _emailSettings.SenderName),
-                Subject = "Briefyn AI: Şifreniz değiştirildi",
-                SubjectEncoding = Encoding.UTF8,
-                HeadersEncoding = Encoding.UTF8,
-                BodyEncoding = Encoding.UTF8,
-                IsBodyHtml = false,
-                Body = BuildPasswordChangedText(fullName)
-            };
-            mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(BuildPasswordChangedHtml(fullName), Encoding.UTF8, "text/html"));
-            mail.To.Add(toEmail);
-            await smtpClient.SendMailAsync(mail);
+            await SendPlainAsync(toEmail, "Briefyn AI: Şifreniz değiştirildi", BuildPasswordChangedText(fullName), BuildPasswordChangedHtml(fullName));
         }
 
         public static string BuildPasswordResetText(string fullName, string resetUrl, string lifetimeText) =>
@@ -205,14 +127,43 @@ namespace MeetingWeb.Services
 
         public async Task SendCalendarInviteAsync(CalendarInviteData invite, CalendarMethod method)
         {
+            using var message = BuildCalendarMessage(invite, method, _emailSettings.SenderEmail, _emailSettings.SenderName);
+            await SendAsync(message);
+        }
+
+        private async Task SendAsync(MailMessage message)
+        {
             using var smtpClient = new SmtpClient(_emailSettings.SmtpServer)
             {
                 Port = _emailSettings.Port,
                 Credentials = new NetworkCredential(_emailSettings.SenderEmail, _emailSettings.Password),
                 EnableSsl = true
             };
-            using var message = BuildCalendarMessage(invite, method, _emailSettings.SenderEmail, _emailSettings.SenderName);
             await smtpClient.SendMailAsync(message);
+        }
+
+        private async Task SendPlainAsync(string toEmail, string subject, string text, string html)
+        {
+            using var message = BuildMessage(_emailSettings.SenderEmail, _emailSettings.SenderName, toEmail, subject, text, html);
+            await SendAsync(message);
+        }
+
+        // Every plain mail: a UTF-8 plain-text body with an HTML alternative (far less likely to be marked as spam).
+        public static MailMessage BuildMessage(string senderEmail, string senderName, string toEmail, string subject, string text, string html)
+        {
+            var message = new MailMessage
+            {
+                From = new MailAddress(senderEmail, senderName),
+                Subject = subject,
+                SubjectEncoding = Encoding.UTF8,
+                HeadersEncoding = Encoding.UTF8,
+                BodyEncoding = Encoding.UTF8,
+                IsBodyHtml = false,
+                Body = text
+            };
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(html, Encoding.UTF8, "text/html"));
+            message.To.Add(toEmail);
+            return message;
         }
 
         public static MailMessage BuildCalendarMessage(CalendarInviteData invite, CalendarMethod method, string senderEmail, string senderName)

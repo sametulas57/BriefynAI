@@ -1,40 +1,14 @@
-﻿@using Microsoft.AspNetCore.Http
-@using Microsoft.AspNetCore.Identity
-@using MeetingWeb.Data
-@using Microsoft.EntityFrameworkCore
-@inject IHttpContextAccessor HttpContextAccessor
+﻿@using Microsoft.AspNetCore.Identity
 @inject UserManager<MeetingWeb.Models.ApplicationUser> UserManager
-@inject ApplicationDbContext DbContext
-@inject MeetingWeb.Services.IActiveWorkspaceService ActiveWorkspace
+@inject MeetingWeb.Services.AppNavigationService Navigation
 
 @{
-    // SECURITY & CONTEXT MANAGEMENT (S7): the active tenant is the session's choice only if the user is still a member.
-    var userId = UserManager.GetUserId(User);
-    var activeWorkspaceId = (await ActiveWorkspace.GetActiveMembershipAsync(userId))?.WorkspaceId;
-    
-    MeetingWeb.Models.WorkspaceRole? currentUserRole = null;
-    string activeWorkspaceName = "Ekip";
-    
-    // Initialize collection to hold the user's authorized workspaces.
-    var userWorkspaces = new List<MeetingWeb.Models.WorkspaceMember>();
-
-    if (userId != null)
-    {
-        // 1. Eager load all workspaces where the current user holds membership.
-        userWorkspaces = DbContext.WorkspaceMembers
-            .Include(w => w.Workspace)
-            .Where(w => w.UserId == userId)
-            .ToList();
-
-        // 2. Extract metadata for the active workspace to render in the navigation bar.
-        var userRecord = userWorkspaces.FirstOrDefault(w => w.WorkspaceId == activeWorkspaceId);
-            
-        if (userRecord != null)
-        {
-            currentUserRole = userRecord.Role;
-            activeWorkspaceName = userRecord.Workspace.Name;
-        }
-    }
+    // S7: the active team and the team list come from AppNavigationService, which re-checks membership.
+    var nav = await Navigation.GetAsync(UserManager.GetUserId(User));
+    var activeWorkspaceId = nav.Active?.WorkspaceId;
+    var currentUserRole = nav.Active?.Role;
+    var activeWorkspaceName = nav.Active?.Workspace?.Name ?? "Ekip";
+    var userWorkspaces = nav.Memberships;
 }
 
 <!DOCTYPE html>

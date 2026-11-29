@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MeetingWeb.Models;
 using MeetingWeb.Tests.Infrastructure;
 
@@ -33,6 +34,41 @@ namespace MeetingWeb.Tests.Security
 
         private static async Task<string> PageTextAsync(HttpClient client, string url) =>
             WebUtility.HtmlDecode(await client.GetStringAsync(url));
+
+        [Fact]
+        public async Task History_lists_both_workspaces_under_the_switch_menu()
+        {
+            var alice = _app.ClientFor(S.AliceId);
+
+            var history = await PageTextAsync(alice, "/History");
+            var switchMenu = history[history.IndexOf("Ekip Değiştir", StringComparison.Ordinal)..];
+            switchMenu = switchMenu[..switchMenu.IndexOf("</ul>", StringComparison.Ordinal)];
+
+            Assert.Contains("A Şirketi", switchMenu);
+            Assert.Contains("B Şirketi", switchMenu);
+            Assert.Contains($"/Workspace/Switch?workspaceId={S.WorkspaceA}&returnUrl=/History", switchMenu);
+            Assert.Contains($"/Workspace/Switch?workspaceId={S.WorkspaceB}&returnUrl=/History", switchMenu);
+        }
+
+        [Fact]
+        public async Task History_shows_the_active_workspace_and_highlights_it_after_switching()
+        {
+            var alice = _app.ClientFor(S.AliceId);
+            var history = await PageTextAsync(alice, "/History");
+            Assert.Contains("title=\"A Şirketi\"", history);
+            Assert.Matches("<h6[^>]*class=\"dropdown-header\">A Şirketi</h6>", history);
+
+            var response = await alice.GetAsync($"/Workspace/Switch?workspaceId={S.WorkspaceB}&returnUrl=/History");
+
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/History", response.Headers.Location!.OriginalString);
+            history = await PageTextAsync(alice, "/History");
+            Assert.Contains("title=\"B Şirketi\"", history);
+            Assert.Matches("<h6[^>]*class=\"dropdown-header\">B Şirketi</h6>", history);
+            var activeItem = Regex.Match(history, $"<a[^>]*href=\"/Workspace/Switch\\?workspaceId={S.WorkspaceB}&returnUrl=/History\"[^>]*>.*?</a>").Value;
+            Assert.Contains("class=\"dropdown-item py-2 text-primary fw-semibold\"", activeItem);
+            Assert.Contains("B Şirketi", activeItem);
+        }
 
         [Fact]
         public async Task Switching_company_from_a_meeting_summary_opens_that_companys_history()
