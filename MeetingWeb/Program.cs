@@ -143,6 +143,7 @@ try
     builder.Services.AddScoped<IWorkspaceInvitationService, WorkspaceInvitationService>();
     builder.Services.AddScoped<AppNavigationService>();
     builder.Services.AddSingleton<IAudioStorage, AudioStorage>();
+    builder.Services.AddSingleton<IAvatarStorage, AvatarStorage>();
     builder.Services.AddScoped<IAudioCleanupService, AudioCleanupService>();
     builder.Services.AddScoped<ILogCleanupService, LogCleanupService>();
     builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();

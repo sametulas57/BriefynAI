@@ -21,18 +21,18 @@ public class AccountDeletionService : IAccountDeletionService
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _users;
     private readonly IAudioStorage _audio;
-    private readonly IWebHostEnvironment _env;
+    private readonly IAvatarStorage _avatars;
     private readonly ILogger<AccountDeletionService> _logger;
     private readonly IZoomService _zoom;
 
     public AccountDeletionService(ApplicationDbContext db, UserManager<ApplicationUser> users,
-        IAudioStorage audio, IWebHostEnvironment env, ILogger<AccountDeletionService> logger, IZoomService zoom)
+        IAudioStorage audio, IAvatarStorage avatars, ILogger<AccountDeletionService> logger, IZoomService zoom)
     {
         _zoom = zoom;
         _db = db;
         _users = users;
         _audio = audio;
-        _env = env;
+        _avatars = avatars;
         _logger = logger;
     }
 
@@ -143,11 +143,7 @@ public class AccountDeletionService : IAccountDeletionService
         await _db.ZoomConnections.Where(z => z.UserId == userId).ExecuteDeleteAsync();
         var result = await _users.DeleteAsync(user);
         if (!result.Succeeded) throw new InvalidOperationException("Account deletion failed.");
-        if (!string.IsNullOrEmpty(avatar))
-        {
-            var path = Path.Combine(_env.WebRootPath, "uploads", "avatars", Path.GetFileName(avatar));
-            File.Delete(path);
-        }
+        _avatars.Delete(avatar);
         await tx.CommitAsync();
 
         foreach (var file in audioFiles) _audio.Delete(file);

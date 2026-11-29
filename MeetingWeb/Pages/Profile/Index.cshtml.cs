@@ -16,23 +16,20 @@ namespace MeetingWeb.Pages.Profile
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly IWebHostEnvironment _env;
+        private readonly IAvatarStorage _avatars;
         private readonly ApplicationDbContext _db;
         private readonly IAccountDeletionService _deletion;
         private readonly IZoomService _zoom;
 
-        public ProfileModel(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IWebHostEnvironment env, ApplicationDbContext db, IAccountDeletionService deletion, IZoomService zoom)
+        public ProfileModel(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IAvatarStorage avatars, ApplicationDbContext db, IAccountDeletionService deletion, IZoomService zoom)
         {
             _zoom = zoom;
             _userManager = userManager;
             _signInManager = signInManager;
-            _env = env;
+            _avatars = avatars;
             _db = db;
             _deletion = deletion;
         }
-
-        // Avatars are the only public uploads (see the /uploads guard in Program.cs); one current file per user.
-        private string AvatarFolder => Path.Combine(_env.WebRootPath, "uploads", "avatars");
 
         public string Username { get; set; } = "";
         public string Initials { get; set; } = "";
@@ -198,27 +195,20 @@ namespace MeetingWeb.Pages.Profile
                 var base64Data = base64Image.Split(',')[1];
                 var bytes = Convert.FromBase64String(base64Data);
 
-                // S10: the file is served publicly as .jpg, so only JPEG content (FF D8 FF) is accepted.
-                if (bytes.Length < 3 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF)
+                if (!AvatarStorage.IsJpeg(bytes))
                     return new JsonResult(new { success = false, message = "Lütfen bir fotoğraf seçin." });
 
-                // Ensure the physical directory structure exists.
-                var uploadsFolder = AvatarFolder;
-                if (!Directory.Exists(uploadsFolder)) Directory.CreateDirectory(uploadsFolder);
-
-                // A new name per upload busts the browser cache; the previous file is removed so each user keeps one.
-                var fileName = $"{user.Id}-{DateTime.UtcNow.Ticks:x}.jpg";
-                await System.IO.File.WriteAllBytesAsync(Path.Combine(uploadsFolder, fileName), bytes);
+                var fileName = await _avatars.SaveJpegAsync(user.Id, bytes);
 
                 var previous = user.AvatarFileName;
                 user.AvatarFileName = fileName;
                 if (!await TryUpdateAsync(user))
                 {
                     // The profile still points at the previous photo, so that one stays and the new file goes.
-                    DeleteAvatarFile(fileName);
+                    _avatars.Delete(fileName);
                     return new JsonResult(new { success = false, message = "Fotoğraf kaydedilemedi. Lütfen tekrar deneyin." });
                 }
-                DeleteAvatarFile(previous);
+                _avatars.Delete(previous);
 
                 await _signInManager.RefreshSignInAsync(user);
                 return new JsonResult(new { success = true, avatarUrl = UserDisplay.AvatarUrl(fileName) });
@@ -240,7 +230,7 @@ namespace MeetingWeb.Pages.Profile
                 var previous = user.AvatarFileName;
                 user.AvatarFileName = null;
                 if (!await TryUpdateAsync(user)) return RedirectToPage();
-                DeleteAvatarFile(previous);
+                _avatars.Delete(previous);
                 await _signInManager.RefreshSignInAsync(user);
             }
 
@@ -318,12 +308,5 @@ namespace MeetingWeb.Pages.Profile
             return false;
         }
 
-        // File names come from our own column, but Path.GetFileName keeps the delete inside the avatar folder.
-        private void DeleteAvatarFile(string? fileName)
-        {
-            if (string.IsNullOrEmpty(fileName)) return;
-            var path = Path.Combine(AvatarFolder, Path.GetFileName(fileName));
-            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
-        }
     }
 }
