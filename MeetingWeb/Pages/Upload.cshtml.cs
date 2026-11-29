@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
+using MeetingWeb.Services.PublicSite;
 using Hangfire;
 using Microsoft.AspNetCore.Hosting;
 
@@ -77,12 +78,11 @@ namespace MeetingWeb.Pages
                 return Page();
             }
 
-            var allowedExtensions = new[] { ".mp3", ".wav", ".m4a" };
             var extension = Path.GetExtension(UploadFile.FileName).ToLowerInvariant();
 
-            if (!allowedExtensions.Contains(extension))
+            if (!UploadRules.Extensions.Contains(extension))
             {
-                ErrorMessage = "Geçersiz dosya formatı! Lütfen sadece .mp3, .wav veya .m4a yükleyin.";
+                ErrorMessage = $"Geçersiz dosya formatı! Lütfen sadece {UploadRules.ExtensionList("veya")} yükleyin.";
                 return Page();
             }
 

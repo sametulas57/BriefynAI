@@ -1,7 +1,9 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
+using MeetingWeb.Services.PublicSite;
 using MeetingWeb.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -105,6 +107,33 @@ namespace MeetingWeb.Tests.Features
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
             Assert.Contains("Dosya çok büyük", page);
             Assert.False(_app.WithDb(db => db.Meetings.AsEnumerable().Any(m => m.Title == "cok-buyuk.m4a")));
+        }
+
+        [Fact]
+        public async Task Upload_page_and_its_check_use_the_one_list_of_file_types()
+        {
+            var alice = _app.ClientFor(S.AliceId);
+            var page = await PageTextAsync(alice, "/Upload");
+            var accept = Regex.Match(page, "<input[^>]*id=\"UploadFile\"[^>]*accept=\"([^\"]*)\"").Groups[1].Value;
+            Assert.Equal(UploadRules.Extensions, accept.Split(','));
+            Assert.Contains(".mp3, .wav veya .m4a formatında yükleyin", page);
+
+            async Task<HttpResponseMessage> UploadAsync(string fileName)
+            {
+                var token = await GetAntiforgeryTokenAsync(alice, "/Upload");
+                using var form = new MultipartFormDataContent
+                {
+                    { new ByteArrayContent(new byte[] { 1, 2, 3 }), "UploadFile", fileName },
+                    { new StringContent(token), "__RequestVerificationToken" }
+                };
+                return await alice.PostAsync("/Upload", form);
+            }
+
+            var rejected = await UploadAsync("kayit.ogg");
+            Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            Assert.Contains("Lütfen sadece .mp3, .wav veya .m4a yükleyin.", WebUtility.HtmlDecode(await rejected.Content.ReadAsStringAsync()));
+            foreach (var extension in UploadRules.Extensions)
+                Assert.Equal(HttpStatusCode.Redirect, (await UploadAsync("kayit" + extension.ToUpperInvariant())).StatusCode);
         }
 
         [Fact]

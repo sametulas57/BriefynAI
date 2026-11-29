@@ -6,30 +6,15 @@
 }
 
 <style>
-    .soft-card {
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.04);
-        border-radius: 1.25rem;
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
-    }
-    .bg-soft-primary { background-color: rgba(13, 110, 253, 0.04) !important; }
-    .bg-soft-danger { background-color: rgba(220, 53, 69, 0.04) !important; }
-    .bg-soft-light { background-color: #f8f9fa !important; }
-    .icon-container {
-        width: 40px;
-        height: 40px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-    }
+    /* Same icon size as the archive page. */
+    .icon-container { width: 40px; height: 40px; }
 </style>
 
 <div class="container mt-5 mb-5" style="max-width: 900px;">
 
     @if (TempData["StatusMessage"] != null)
     {
-        <div class="alert bg-soft-primary text-primary border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
+        <div class="alert bg-tint-primary text-primary border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
             <i class="bi bi-check-circle-fill fs-5 me-3"></i>
             <div class="fw-medium">@TempData["StatusMessage"]</div>
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Kapat"></button>
@@ -37,7 +22,7 @@
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert bg-soft-danger text-danger border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
+        <div class="alert bg-tint-danger text-danger border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
             <i class="bi bi-exclamation-triangle-fill fs-5 me-3"></i>
             <div class="fw-medium">@TempData["ErrorMessage"]</div>
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Kapat"></button>

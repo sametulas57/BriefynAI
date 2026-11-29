@@ -1,18 +1,11 @@
 ﻿@page
 @model MeetingWeb.Pages.UploadModel
+@using MeetingWeb.Services.PublicSite
 @{
     ViewData["Title"] = "Yeni Toplantı Yükle";
 }
 
 <style>
-    .soft-card {
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.04);
-        border-radius: 1.5rem;
-        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.04);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-    
     .upload-zone {
         border: 2px dashed rgba(13, 110, 253, 0.3);
         background-color: rgba(13, 110, 253, 0.02);
@@ -55,7 +48,7 @@
                 }
             </div>
 
-            <div class="card soft-card overflow-hidden">
+            <div class="card soft-card soft-card-lg overflow-hidden">
                 <div class="card-body p-4 p-md-5">
                     
                     <form method="post" enctype="multipart/form-data">
@@ -68,9 +61,9 @@
                                 
                                 <i class="bi bi-file-earmark-music text-muted fs-1 d-block mb-3" id="upload-icon"></i>
                                 <span class="text-dark fw-bold fs-5 d-block mb-2" id="file-name-display">Dosyayı buraya sürükleyin veya tıklayın</span>
-                                <span class="text-muted small d-block">.m4a, .mp3 veya .wav formatında yükleyin</span>
+                                <span class="text-muted small d-block">@UploadRules.ExtensionList("veya") formatında yükleyin</span>
                                 
-                                <input asp-for="UploadFile" id="UploadFile" type="file" class="file-input-hidden" accept=".m4a,.mp3,.wav" required />
+                                <input asp-for="UploadFile" id="UploadFile" type="file" class="file-input-hidden" accept="@UploadRules.Accept" required />
                             </div>
                         </div>
                         <div class="mb-4">

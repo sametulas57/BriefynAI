@@ -62,3 +62,50 @@ body {
     .title-row:not(.title-create)::after { display: none; }
     .title-row.title-create::after { display: none; }
 }
+
+/* Soft cards and tints of the signed-in pages (Toplantı, Geçmiş, Görevlerim, Yükle, Seriler), defined once here.
+   A full redesign is planned separately (ADR-0017); until then these keep the pages looking as they did. */
+.soft-card {
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.04);
+    border-radius: 1.25rem;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+/* Lifts on hover (meeting page summary cards, archive cards). */
+.soft-card-hover:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
+}
+/* Larger corner and shadow (upload page). */
+.soft-card-lg {
+    border-radius: 1.5rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.04);
+}
+
+/* Tinted background with the matching text color. */
+.bg-soft-primary { background-color: rgba(13, 110, 253, 0.06) !important; color: #0d6efd; }
+.bg-soft-success { background-color: rgba(25, 135, 84, 0.06) !important; color: #198754; }
+.bg-soft-danger { background-color: rgba(220, 53, 69, 0.06) !important; color: #dc3545; }
+.bg-soft-warning { background-color: rgba(255, 193, 7, 0.10) !important; color: #856404; }
+.bg-soft-light { background-color: #f8f9fa !important; }
+/* Fainter tint that keeps the text color (archive cards and notices, task list notices). */
+.bg-tint-primary { background-color: rgba(13, 110, 253, 0.04) !important; }
+.bg-tint-danger { background-color: rgba(220, 53, 69, 0.04) !important; }
+
+.icon-container {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+}
+
+.btn-soft {
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    padding: 0.5rem 1.2rem;
+    border-radius: 2rem;
+    transition: all 0.2s ease;
+}

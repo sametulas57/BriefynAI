@@ -5,7 +5,7 @@
 }
 
 <div class="container py-5">
-    <div class="soft-card mx-auto text-center p-5" style="max-width: 560px;">
+    <div class="mx-auto text-center p-5" style="max-width: 560px;">
         <i class="bi @(Model.Code switch { 404 => "bi-signpost-split", 403 => "bi-shield-lock", _ => "bi-cloud-slash" }) text-primary" style="font-size: 3rem;"></i>
         @if (Model.Code == 404)
         {

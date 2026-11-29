@@ -9,7 +9,7 @@ public class HomeModel(SiteCatalog catalog, UploadRules uploadRules) : PageModel
     public IReadOnlyList<SiteEntry> Solutions { get; } = catalog.Sections.Single(section => section.Key == "solutions").Entries;
 
     // FAQ file types and size limit use the upload rules (Upload:MaxMegabytes).
-    public string FileTypes { get; } = string.Join(", ", UploadRules.Extensions.SkipLast(1)) + " ya da " + UploadRules.Extensions[^1];
+    public string FileTypes { get; } = UploadRules.ExtensionList("ya da");
     public int MaxMegabytes => uploadRules.MaxMegabytes;
 
     public void OnGet() { }

@@ -5,46 +5,16 @@
 }
 
 <style>
-    /* MODERN SAAS UI - SOFT DESIGN */
-    .soft-card {
-        background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.04);
-        border-radius: 1.25rem;
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.02);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-    
-    .soft-card:hover {
-        transform: translateY(-4px);
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.06);
-    }
-
-    .bg-soft-primary { background-color: rgba(13, 110, 253, 0.04) !important; }
-    .bg-soft-danger { background-color: rgba(220, 53, 69, 0.04) !important; }
-    .bg-soft-light { background-color: #f8f9fa !important; }
-
-    .icon-container {
-        width: 40px;
-        height: 40px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 50%;
-    }
-
-    .btn-soft {
-        font-weight: 600;
-        letter-spacing: 0.2px;
-        padding: 0.6rem 1.2rem;
-        border-radius: 2rem;
-    }
+    /* This page's icons and search buttons are a little larger than on the meeting page. */
+    .icon-container { width: 40px; height: 40px; }
+    .btn-soft { padding: 0.6rem 1.2rem; }
 </style>
 
 <div class="container mt-5 mb-5" style="max-width: 1100px;">
     
     @if (TempData["StatusMessage"] != null)
     {
-        <div class="alert bg-soft-primary text-primary border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
+        <div class="alert bg-tint-primary text-primary border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
             <i class="bi bi-check-circle-fill fs-5 me-3"></i>
             <div class="fw-medium">@TempData["StatusMessage"]</div>
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -52,7 +22,7 @@
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert bg-soft-danger text-danger border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
+        <div class="alert bg-tint-danger text-danger border-0 rounded-4 d-flex align-items-center mb-4 p-3 shadow-sm" role="alert">
             <i class="bi bi-exclamation-triangle-fill fs-5 me-3"></i>
             <div class="fw-medium">@TempData["ErrorMessage"]</div>
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -69,7 +39,7 @@
         </div>
     </div>
 
-    <div class="card soft-card mb-5 bg-white">
+    <div class="card soft-card soft-card-hover mb-5 bg-white">
         <div class="card-body p-4">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-md-4">
@@ -122,18 +92,18 @@
                         var iconHtml = "<i class='bi bi-file-earmark-text'></i>";
 
                         if (item.Status == MeetingWeb.Models.MeetingStatus.Processing) { 
-                            cardBgClass = "bg-soft-primary border-primary border-opacity-10"; 
+                            cardBgClass = "bg-tint-primary border-primary border-opacity-10"; 
                             iconBgClass = "bg-white text-primary shadow-sm";
                             iconHtml = "<div class='spinner-border spinner-border-sm text-primary' role='status'></div>";
                         }
                         else if (item.Status == MeetingWeb.Models.MeetingStatus.Failed) { 
-                            cardBgClass = "bg-soft-danger border-danger border-opacity-10"; 
+                            cardBgClass = "bg-tint-danger border-danger border-opacity-10"; 
                             iconBgClass = "bg-white text-danger shadow-sm";
                             iconHtml = "<i class='bi bi-exclamation-triangle'></i>";
                         }
                     }
 
-                    <div class="card h-100 soft-card @cardBgClass">
+                    <div class="card h-100 soft-card soft-card-hover @cardBgClass">
                         <div class="card-body p-4">
                             
                             <div class="d-flex justify-content-between align-items-center mb-3">
