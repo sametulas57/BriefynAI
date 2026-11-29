@@ -148,6 +148,7 @@ try
     builder.Services.AddScoped<ILogCleanupService, LogCleanupService>();
     builder.Services.AddScoped<IAccountDeletionService, AccountDeletionService>();
     builder.Services.AddScoped<IAccountProfileService, AccountProfileService>();
+    builder.Services.AddScoped<IAccountRegistrationService, AccountRegistrationService>();
     builder.Services.AddScoped<IOverdueReminderService, OverdueReminderService>();
     builder.Services.AddScoped<IPasswordResetService, PasswordResetService>();
     builder.Services.AddScoped<ICalendarSyncService, CalendarSyncService>();

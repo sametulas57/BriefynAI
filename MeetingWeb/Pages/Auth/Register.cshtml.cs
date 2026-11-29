@@ -1,9 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
-using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
 
@@ -11,21 +9,15 @@ namespace MeetingWeb.Pages.Auth
 {
     public class RegisterModel : PageModel
     {
-        private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly ApplicationDbContext _context;
-        private readonly IWorkspaceCreationService _workspaces;
+        private readonly IAccountRegistrationService _registration;
 
-        // Constructor injection for Identity and EF Core dependencies.
         public RegisterModel(
-            UserManager<ApplicationUser> userManager,
             SignInManager<ApplicationUser> signInManager,
-            ApplicationDbContext context, IWorkspaceCreationService workspaces)
+            IAccountRegistrationService registration)
         {
-            _userManager = userManager;
             _signInManager = signInManager;
-            _context = context;
-            _workspaces = workspaces;
+            _registration = registration;
         }
 
         [BindProperty]
@@ -77,53 +69,31 @@ namespace MeetingWeb.Pages.Auth
 
             if (ModelState.IsValid)
             {
-                // SECURITY GATEWAY: Enforce global uniqueness constraint on phone numbers.
-                if (!string.IsNullOrEmpty(Input.PhoneNumber))
+                var result = await _registration.RegisterAsync(Input.FullName, Input.Email, Input.PhoneNumber, Input.Password);
+                if (result.PhoneTaken)
                 {
-                    var phoneExists = await _userManager.Users.AnyAsync(u => u.PhoneNumber == Input.PhoneNumber);
-                    if (phoneExists)
-                    {
-                        ModelState.AddModelError("Input.PhoneNumber", "Bu telefon numarası zaten başka bir hesap tarafından kullanılıyor.");
-                        return Page();
-                    }
-                }
-
-                await using var transaction = await _context.Database.BeginTransactionAsync();
-
-                // Initialize a new identity principal.
-                var user = new ApplicationUser { UserName = Input.Email, Email = Input.Email, PhoneNumber = Input.PhoneNumber, FullName = Input.FullName };
-                IdentityResult result;
-                try
-                {
-                    result = await _userManager.CreateAsync(user, Input.Password);
-                }
-                catch (DbUpdateException)
-                {
-                    // Another sign-up took the same phone number a moment ago; the database's unique index refused this one.
                     ModelState.AddModelError("Input.PhoneNumber", "Bu telefon numarası zaten başka bir hesap tarafından kullanılıyor.");
                     return Page();
                 }
 
-                if (result.Succeeded)
+                if (result.Errors.Count != 0)
                 {
-                    var workspaceId = await _workspaces.CreatePersonalAsync(user.Id);
-                    await transaction.CommitAsync();
-
-                    // State management: Inject the new WorkspaceId into the user's active session.
-                    HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, workspaceId);
-
-                    // Authenticate the user bypassing the login screen and redirect to dashboard.
-                    await _signInManager.SignInAsync(user, isPersistent: false);
-                    // After registration, return to the originating local page (e.g. upload → /Upload), never an external URL (plan decision 9).
-                    if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
-                    return RedirectToPage("/Index");
+                    // Bubble up ASP.NET Core Identity validation errors (e.g., weak passwords) to the UI.
+                    foreach (var error in result.Errors)
+                    {
+                        ModelState.AddModelError(string.Empty, error);
+                    }
+                    return Page();
                 }
 
-                // Bubble up ASP.NET Core Identity validation errors (e.g., weak passwords) to the UI.
-                foreach (var error in result.Errors)
-                {
-                    ModelState.AddModelError(string.Empty, error.Description);
-                }
+                // State management: Inject the new WorkspaceId into the user's active session.
+                HttpContext.Session.SetInt32(ActiveWorkspaceService.SessionKey, result.WorkspaceId);
+
+                // Authenticate the user bypassing the login screen and redirect to dashboard.
+                await _signInManager.SignInAsync(result.User!, isPersistent: false);
+                // After registration, return to the originating local page (e.g. upload → /Upload), never an external URL (plan decision 9).
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return LocalRedirect(returnUrl);
+                return RedirectToPage("/Index");
             }
 
             // If ModelState has errors (e.g. missing KVKK consent), return the page with those errors.
