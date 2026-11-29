@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.Authorization;
 using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
-using Hangfire;
 using System.Globalization;
 
 namespace MeetingWeb.Pages
@@ -19,23 +18,16 @@ namespace MeetingWeb.Pages
         private static readonly TimeZoneInfo TurkeyTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
-        private readonly IAudioStorage _audioStorage;
         private readonly IActiveWorkspaceService _activeWorkspace;
-        private readonly ICalendarSyncService _calendar;
-        private readonly IBackgroundJobClient _backgroundJobClient;
-        private readonly ILogger<HistoryModel> _logger;
+        private readonly IMeetingDeletionService _deletion;
 
-        public HistoryModel(ApplicationDbContext context, UserManager<ApplicationUser> userManager, IAudioStorage audioStorage,
-            IActiveWorkspaceService activeWorkspace, ICalendarSyncService calendar,
-            IBackgroundJobClient backgroundJobClient, ILogger<HistoryModel> logger)
+        public HistoryModel(ApplicationDbContext context, UserManager<ApplicationUser> userManager,
+            IActiveWorkspaceService activeWorkspace, IMeetingDeletionService deletion)
         {
-            _calendar = calendar;
-            _backgroundJobClient = backgroundJobClient;
-            _logger = logger;
             _activeWorkspace = activeWorkspace;
             _context = context;
             _userManager = userManager;
-            _audioStorage = audioStorage;
+            _deletion = deletion;
         }
 
         public IList<Meeting> Meetings { get; set; } = default!;
@@ -122,30 +114,11 @@ namespace MeetingWeb.Pages
             // the team the user was looking at, or nothing. Membership and role are verified against the database below.
             int? activeWorkspaceId = HttpContext.Session.GetInt32(ActiveWorkspaceService.SessionKey);
 
-            // SECURITY FIREWALL: Re-verify ownership status to prevent explicit POST attacks.
-            var isOwner = await _context.WorkspaceMembers
-                .AnyAsync(wu => wu.UserId == userId && wu.WorkspaceId == activeWorkspaceId && wu.Role == WorkspaceRole.Owner);
-
-            if (!isOwner)
-            {
+            var result = await _deletion.DeleteAsync(userId, activeWorkspaceId, id);
+            if (result == MeetingDeleteStatus.NotOwner)
                 TempData["ErrorMessage"] = "Geçmiş toplantıları yalnız ekip kurucusu silebilir.";
-                return RedirectToPage();
-            }
-
-            // Ensure the meeting strictly belongs to the current tenant scope.
-            var meeting = await _context.Meetings
-                .FirstOrDefaultAsync(m => m.Id == id && m.WorkspaceId == activeWorkspaceId);
-
-            if (meeting != null)
-            {
-                var invitedTaskIds = await _calendar.InvitedTaskIdsForMeetingAsync(meeting.Id);
-                _context.Meetings.Remove(meeting);
-                await _context.SaveChangesAsync();
-                foreach (var taskId in invitedTaskIds) _backgroundJobClient.QueueCalendarSync(taskId, _logger);
-                _audioStorage.Delete(meeting.AudioFileName);
-
+            else if (result == MeetingDeleteStatus.Deleted)
                 TempData["StatusMessage"] = "Toplantı özeti kalıcı olarak silindi.";
-            }
 
             return RedirectToPage();
         }
