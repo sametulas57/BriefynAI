@@ -111,7 +111,7 @@ namespace MeetingWeb.Pages
         {
             var userId = _userManager.GetUserId(User);
             // The session's workspace is used as-is (not ActiveWorkspaceService's fallback): a destructive action must hit
-            // the team the user was looking at, or nothing. Membership and role are verified against the database below.
+            // the team the user was looking at, or nothing. Membership and role are verified by MeetingDeletionService.
             int? activeWorkspaceId = HttpContext.Session.GetInt32(ActiveWorkspaceService.SessionKey);
 
             var result = await _deletion.DeleteAsync(userId, activeWorkspaceId, id);

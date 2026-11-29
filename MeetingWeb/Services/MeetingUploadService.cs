@@ -32,7 +32,7 @@ namespace MeetingWeb.Services
             if (seriesId != null && !await _series.BelongsToWorkspaceAsync(seriesId.Value, workspaceId))
                 return new UploadStart(null, SeriesNotFound: true);
 
-            // 3. PRIVATE STORAGE: the recording goes to a folder outside wwwroot and is deleted after analysis (S2).
+            // Private storage: the recording goes to a folder outside wwwroot and is deleted after analysis (S2).
             var storedName = await _audioStorage.SaveAsync(file);
             var draftMeeting = new Meeting
             {

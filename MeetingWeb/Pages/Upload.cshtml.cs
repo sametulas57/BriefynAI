@@ -57,7 +57,7 @@ namespace MeetingWeb.Pages
             ErrorMessage = null;
             await OnGetAsync();
 
-            // 1. FILE VALIDATION: Prevent empty payloads.
+            // Prevent empty payloads.
             if (UploadFile == null || UploadFile.Length == 0)
             {
                 ErrorMessage = "Lütfen bir dosya seçin.";
@@ -80,7 +80,7 @@ namespace MeetingWeb.Pages
 
             var userId = _userManager.GetUserId(User);
 
-            // 2. TENANT RESOLUTION (S7): the remembered workspace is re-checked against current membership.
+            // Tenant resolution (S7): the remembered workspace is re-checked against current membership.
             int? activeWorkspaceId = (await _activeWorkspace.GetActiveMembershipAsync(userId))?.WorkspaceId;
 
             if (activeWorkspaceId == null)
@@ -96,7 +96,7 @@ namespace MeetingWeb.Pages
                 return Page();
             }
 
-            // 6. UX ROUTING: Immediately redirect to the Details page for Real-Time SignalR tracking.
+            // Immediately redirect to the Details page for real-time SignalR tracking.
             return RedirectToPage("/Details", new { id = result.MeetingId });
         }
     }
