@@ -16,17 +16,17 @@ namespace MeetingWeb.Pages.Profile
     {
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SignInManager<ApplicationUser> _signInManager;
-        private readonly IAvatarStorage _avatars;
+        private readonly IAccountProfileService _profile;
         private readonly ApplicationDbContext _db;
         private readonly IAccountDeletionService _deletion;
         private readonly IZoomService _zoom;
 
-        public ProfileModel(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IAvatarStorage avatars, ApplicationDbContext db, IAccountDeletionService deletion, IZoomService zoom)
+        public ProfileModel(UserManager<ApplicationUser> userManager, SignInManager<ApplicationUser> signInManager, IAccountProfileService profile, ApplicationDbContext db, IAccountDeletionService deletion, IZoomService zoom)
         {
             _zoom = zoom;
             _userManager = userManager;
             _signInManager = signInManager;
-            _avatars = avatars;
+            _profile = profile;
             _db = db;
             _deletion = deletion;
         }
@@ -105,23 +105,18 @@ namespace MeetingWeb.Pages.Profile
                 return Page();
             }
 
-            // Uniqueness validation for the phone number field to prevent duplicates.
-            if (!string.IsNullOrWhiteSpace(ProfileInput.PhoneNumber))
+            var status = await _profile.UpdateProfileAsync(user, ProfileInput.FullName, ProfileInput.PhoneNumber);
+            if (status == ProfileSaveStatus.PhoneInUse)
             {
-                var existingPhone = await _userManager.Users
-                    .AnyAsync(u => u.PhoneNumber == ProfileInput.PhoneNumber && u.Id != user.Id);
-
-                if (existingPhone)
-                {
-                    TempData["ErrorMessage"] = "Bu telefon numarası başka bir hesap tarafından kullanılıyor.";
-                    await LoadProfileDataAsync(user);
-                    return Page();
-                }
+                TempData["ErrorMessage"] = "Bu telefon numarası başka bir hesap tarafından kullanılıyor.";
+                await LoadProfileDataAsync(user);
+                return Page();
             }
-
-            user.PhoneNumber = string.IsNullOrWhiteSpace(ProfileInput.PhoneNumber) ? null : ProfileInput.PhoneNumber;
-            user.FullName = ProfileInput.FullName;
-            if (!await TryUpdateAsync(user)) return RedirectToPage();
+            if (status != ProfileSaveStatus.Saved)
+            {
+                SetSaveError(status);
+                return RedirectToPage();
+            }
 
             // Refresh the authentication cookie so the new name shows in the layout.
             await _signInManager.RefreshSignInAsync(user);
@@ -189,33 +184,26 @@ namespace MeetingWeb.Pages.Profile
             var user = await _userManager.GetUserAsync(User);
             if (user == null || string.IsNullOrEmpty(base64Image)) return new JsonResult(new { success = false });
 
-            try
+            var result = await _profile.SetAvatarAsync(user, base64Image);
+            switch (result.Status)
             {
-                // Sanitize the Base64 payload by extracting the raw byte stream.
-                var base64Data = base64Image.Split(',')[1];
-                var bytes = Convert.FromBase64String(base64Data);
-
-                if (!AvatarStorage.IsJpeg(bytes))
+                case AvatarStatus.NotJpeg:
                     return new JsonResult(new { success = false, message = "Lütfen bir fotoğraf seçin." });
-
-                var fileName = await _avatars.SaveJpegAsync(user.Id, bytes);
-
-                var previous = user.AvatarFileName;
-                user.AvatarFileName = fileName;
-                if (!await TryUpdateAsync(user))
-                {
-                    // The profile still points at the previous photo, so that one stays and the new file goes.
-                    _avatars.Delete(fileName);
+                case AvatarStatus.NotSaved:
+                    SetSaveError(result.SaveStatus!.Value);
                     return new JsonResult(new { success = false, message = "Fotoğraf kaydedilemedi. Lütfen tekrar deneyin." });
-                }
-                _avatars.Delete(previous);
-
-                await _signInManager.RefreshSignInAsync(user);
-                return new JsonResult(new { success = true, avatarUrl = UserDisplay.AvatarUrl(fileName) });
-            }
-            catch (Exception)
-            {
-                return new JsonResult(new { success = false, message = "Resim işlenirken sunucu kaynaklı bir hata oluştu." });
+                case AvatarStatus.Saved:
+                    try
+                    {
+                        await _signInManager.RefreshSignInAsync(user);
+                        return new JsonResult(new { success = true, avatarUrl = UserDisplay.AvatarUrl(result.FileName) });
+                    }
+                    catch (Exception)
+                    {
+                        return new JsonResult(new { success = false, message = "Resim işlenirken sunucu kaynaklı bir hata oluştu." });
+                    }
+                default:
+                    return new JsonResult(new { success = false, message = "Resim işlenirken sunucu kaynaklı bir hata oluştu." });
             }
         }
 
@@ -225,12 +213,14 @@ namespace MeetingWeb.Pages.Profile
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return RedirectToPage();
 
-            if (user.AvatarFileName != null)
+            var result = await _profile.RemoveAvatarAsync(user);
+            if (result.Status == AvatarStatus.NotSaved)
             {
-                var previous = user.AvatarFileName;
-                user.AvatarFileName = null;
-                if (!await TryUpdateAsync(user)) return RedirectToPage();
-                _avatars.Delete(previous);
+                SetSaveError(result.SaveStatus!.Value);
+                return RedirectToPage();
+            }
+            if (result.Status == AvatarStatus.Saved)
+            {
                 await _signInManager.RefreshSignInAsync(user);
             }
 
@@ -255,8 +245,9 @@ namespace MeetingWeb.Pages.Profile
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return NotFound("Kullanıcı bulunamadı.");
-            user.OverdueRemindersEnabled = enabled;
-            if (await TryUpdateAsync(user)) TempData["StatusMessage"] = enabled ? "Geciken görev hatırlatmaları açıldı." : "Geciken görev hatırlatmaları kapatıldı.";
+            var status = await _profile.SetOverdueRemindersAsync(user, enabled);
+            if (status == ProfileSaveStatus.Saved) TempData["StatusMessage"] = enabled ? "Geciken görev hatırlatmaları açıldı." : "Geciken görev hatırlatmaları kapatıldı.";
+            else SetSaveError(status);
             return RedirectToPage();
         }
 
@@ -264,10 +255,11 @@ namespace MeetingWeb.Pages.Profile
         {
             var user = await _userManager.GetUserAsync(User);
             if (user == null) return NotFound("Kullanıcı bulunamadı.");
-            user.CalendarInvitesEnabled = enabled;
-            if (await TryUpdateAsync(user)) TempData["StatusMessage"] = enabled
+            var status = await _profile.SetCalendarInvitesAsync(user, enabled);
+            if (status == ProfileSaveStatus.Saved) TempData["StatusMessage"] = enabled
                 ? "Görevleriniz için takvim daveti gönderimi açıldı."
                 : "Görevleriniz için takvim daveti gönderimi kapatıldı. Takviminizde zaten duran görevler yine güncel tutulur.";
+            else SetSaveError(status);
             return RedirectToPage();
         }
 
@@ -292,21 +284,12 @@ namespace MeetingWeb.Pages.Profile
                 .ToListAsync();
         }
 
-        // Saves the profile; on failure (the phone number was just taken by another account, or the account changed
-        // meanwhile) nothing is saved and the user is told so.
-        private async Task<bool> TryUpdateAsync(ApplicationUser user)
+        private void SetSaveError(ProfileSaveStatus status)
         {
-            try
-            {
-                if ((await _userManager.UpdateAsync(user)).Succeeded) return true;
+            if (status == ProfileSaveStatus.Changed)
                 TempData["ErrorMessage"] = "Profiliniz bu arada değişti, kaydedilemedi. Sayfayı yenileyip tekrar deneyin.";
-            }
-            catch (DbUpdateException)
-            {
+            else if (status == ProfileSaveStatus.PhoneTaken)
                 TempData["ErrorMessage"] = "Bu telefon numarası başka bir hesap tarafından kullanılıyor.";
-            }
-            return false;
         }
-
     }
 }
