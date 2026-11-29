@@ -2,12 +2,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Authorization;
-using MeetingWeb.Data;
 using MeetingWeb.Models;
 using MeetingWeb.Services;
 using MeetingWeb.Services.PublicSite;
-using Hangfire;
-using Microsoft.AspNetCore.Hosting;
 
 namespace MeetingWeb.Pages
 {
@@ -15,10 +12,8 @@ namespace MeetingWeb.Pages
     [Authorize]
     public class UploadModel : PageModel
     {
-        private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
-        private readonly IAudioStorage _audioStorage;
-        private readonly IBackgroundJobClient _backgroundJobClient;
+        private readonly IMeetingUploadService _upload;
         private readonly IActiveWorkspaceService _activeWorkspace;
         private readonly IConfiguration _configuration;
         private readonly IZoomService _zoom;
@@ -27,18 +22,15 @@ namespace MeetingWeb.Pages
         // Shown on the page and checked in the browser before uploading.
         public int MaxMegabytes => _configuration.GetValue("Upload:MaxMegabytes", 300);
 
-        public UploadModel(ApplicationDbContext context, UserManager<ApplicationUser> userManager, IAudioStorage audioStorage,
-            IBackgroundJobClient backgroundJobClient, IActiveWorkspaceService activeWorkspace, IConfiguration configuration, IZoomService zoom,
+        public UploadModel(UserManager<ApplicationUser> userManager, IMeetingUploadService upload, IActiveWorkspaceService activeWorkspace, IConfiguration configuration, IZoomService zoom,
             IMeetingSeriesService series)
         {
             _series = series;
             _zoom = zoom;
             _configuration = configuration;
             _activeWorkspace = activeWorkspace;
-            _context = context;
             _userManager = userManager;
-            _audioStorage = audioStorage;
-            _backgroundJobClient = backgroundJobClient;
+            _upload = upload;
         }
 
         [BindProperty]
@@ -97,35 +89,15 @@ namespace MeetingWeb.Pages
                 return Page();
             }
 
-            if (SeriesId != null && !await _series.BelongsToWorkspaceAsync(SeriesId.Value, activeWorkspaceId.Value))
+            var result = await _upload.StartAsync(userId, activeWorkspaceId.Value, SeriesId, UploadFile);
+            if (result.SeriesNotFound)
             {
                 ErrorMessage = "Seçilen seri bulunamadı.";
                 return Page();
             }
 
-            // 3. PRIVATE STORAGE: the recording goes to a folder outside wwwroot and is deleted after analysis (S2).
-            var storedName = await _audioStorage.SaveAsync(UploadFile);
-
-            // 4. ENTITY CREATION: Provision the draft meeting in the database (Strictly UTC for consistency).
-            var draftMeeting = new Meeting
-            {
-                Title = UploadFile.FileName,
-                WorkspaceId = activeWorkspaceId.Value,
-                Status = MeetingStatus.Processing,
-                Source = MeetingSource.Upload,
-                SeriesId = SeriesId,
-                AudioFileName = storedName,
-                CreatedByUserId = userId
-            };
-
-            _context.Meetings.Add(draftMeeting);
-            await _context.SaveChangesAsync();
-
-            // 5. BACKGROUND DELEGATION: Offload the heavy AI processing to Hangfire (the job carries only the id).
-            _backgroundJobClient.Enqueue<IMeetingProcessor>(processor => processor.ProcessMeetingJob(draftMeeting.Id));
-
             // 6. UX ROUTING: Immediately redirect to the Details page for Real-Time SignalR tracking.
-            return RedirectToPage("/Details", new { id = draftMeeting.Id });
+            return RedirectToPage("/Details", new { id = result.MeetingId });
         }
     }
 }

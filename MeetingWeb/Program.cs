@@ -135,6 +135,7 @@ try
     builder.Services.AddScoped<IMeetingCommentService, MeetingCommentService>();
     builder.Services.AddScoped<IMeetingLinesService, MeetingLinesService>();
     builder.Services.AddScoped<IMeetingDeletionService, MeetingDeletionService>();
+    builder.Services.AddScoped<IMeetingUploadService, MeetingUploadService>();
     builder.Services.AddScoped<IMeetingRetryService, MeetingRetryService>();
     builder.Services.AddScoped<IActiveWorkspaceService, ActiveWorkspaceService>();
     builder.Services.AddScoped<IWorkspaceTeamService, WorkspaceTeamService>();
