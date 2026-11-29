@@ -18,15 +18,17 @@ namespace MeetingWeb.Pages
     {
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly IMeetingLinesService _lines;
         private readonly ICalendarSyncService _calendar;
         private readonly IBackgroundJobClient _backgroundJobClient;
         private readonly ILogger<MyActionsModel> _logger;
 
         public MyActionsModel(ApplicationDbContext context, UserManager<ApplicationUser> userManager,
-            ICalendarSyncService calendar, IBackgroundJobClient backgroundJobClient, ILogger<MyActionsModel> logger)
+            IMeetingLinesService lines, ICalendarSyncService calendar, IBackgroundJobClient backgroundJobClient, ILogger<MyActionsModel> logger)
         {
             _context = context;
             _userManager = userManager;
+            _lines = lines;
             _calendar = calendar;
             _backgroundJobClient = backgroundJobClient;
             _logger = logger;
@@ -42,7 +44,7 @@ namespace MeetingWeb.Pages
         {
             var userId = _userManager.GetUserId(User);
 
-            var tasks = await MyTasks(userId)
+            var tasks = await MeetingLinesService.AssignedToMember(_context, userId)
                 .Select(a => new
                 {
                     a.Id,
@@ -105,36 +107,16 @@ namespace MeetingWeb.Pages
         private async Task<IActionResult> SetDoneAsync(int taskId, bool done)
         {
             var userId = _userManager.GetUserId(User);
-            var task = await MyTasks(userId).FirstOrDefaultAsync(a => a.Id == taskId);
-            if (task == null)
-            {
+            var result = await _lines.SetOwnTaskDoneAsync(userId, taskId, done);
+            if (result.Status == LineStatus.NotFound)
                 TempData["ErrorMessage"] = "Bu görev size atanmış görünmüyor.";
-                return RedirectToPage();
-            }
-
-            task.SetDone(done, userId);
-            try
-            {
-                await _context.SaveChangesAsync();
-                _backgroundJobClient.QueueCalendarSync(taskId, _logger);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
+            else if (result.Status == LineStatus.Changed)
                 TempData["ErrorMessage"] = "Bu görev bu arada başka biri tarafından değiştirildi. Güncel hâli aşağıda; isterseniz tekrar deneyin.";
-                return RedirectToPage();
-            }
-
-            TempData["StatusMessage"] = done
-                ? "Görev tamamlandı olarak işaretlendi. Toplantı özetinde de adınızla görünüyor."
-                : "Görev yeniden açıldı.";
+            else
+                TempData["StatusMessage"] = done
+                    ? "Görev tamamlandı olarak işaretlendi. Toplantı özetinde de adınızla görünüyor."
+                    : "Görev yeniden açıldı.";
             return RedirectToPage();
         }
-
-        // Tasks assigned to the user in meetings of teams they are still a member of.
-        private IQueryable<ActionItem> MyTasks(string? userId) =>
-            _context.ActionItems.Where(a =>
-                userId != null &&
-                a.AssigneeUserId == userId &&
-                _context.WorkspaceMembers.Any(wu => wu.WorkspaceId == a.Meeting!.WorkspaceId && wu.UserId == userId));
     }
 }

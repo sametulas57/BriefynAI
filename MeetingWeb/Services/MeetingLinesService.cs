@@ -15,6 +15,7 @@ namespace MeetingWeb.Services
         Task<LineStatus> AddPointAsync(string userId, int meetingId, MeetingPointKind kind, string? text);
         Task<LineStatus> AddActionItemAsync(string userId, int meetingId, string? text);
         Task<TaskToggleResult> ToggleTaskAsync(string? userId, int taskId, bool? done);
+        Task<TaskToggleResult> SetOwnTaskDoneAsync(string? userId, int taskId, bool done);
         Task<TaskAssignResult> AssignAsync(int taskId, string? assigneeUserId, DateOnly? dueDate);
     }
 
@@ -78,26 +79,43 @@ namespace MeetingWeb.Services
         public async Task<TaskToggleResult> ToggleTaskAsync(string? userId, int taskId, bool? done)
         {
             var task = await _context.ActionItems.FindAsync(taskId);
-            if (task != null)
-            {
-                var target = done ?? !task.IsDone;
-                if (target == task.IsDone) return new TaskToggleResult(LineStatus.Unchanged, task.IsDone);
-                task.SetDone(target, userId);
-                try
-                {
-                    await _context.SaveChangesAsync();
-                    _backgroundJobClient.QueueCalendarSync(task.Id, _logger);
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    // Someone changed the task at the same moment; the page reloads to show their change.
-                    return new TaskToggleResult(LineStatus.Changed);
-                }
+            return task == null
+                ? new TaskToggleResult(LineStatus.NotFound)
+                : await ApplyDoneAsync(task, userId, done ?? !task.IsDone);
+        }
 
-                var completedBy = task.IsDone ? await FullNameAsync(userId) : null;
-                return new TaskToggleResult(LineStatus.Saved, task.IsDone, completedBy);
+        // Tasks assigned to the user in meetings of teams they are still a member of.
+        public static IQueryable<ActionItem> AssignedToMember(ApplicationDbContext context, string? userId) =>
+            context.ActionItems.Where(a =>
+                userId != null &&
+                a.AssigneeUserId == userId &&
+                context.WorkspaceMembers.Any(wu => wu.WorkspaceId == a.Meeting!.WorkspaceId && wu.UserId == userId));
+
+        public async Task<TaskToggleResult> SetOwnTaskDoneAsync(string? userId, int taskId, bool done)
+        {
+            var task = await AssignedToMember(_context, userId).FirstOrDefaultAsync(a => a.Id == taskId);
+            return task == null
+                ? new TaskToggleResult(LineStatus.NotFound)
+                : await ApplyDoneAsync(task, userId, done);
+        }
+
+        private async Task<TaskToggleResult> ApplyDoneAsync(ActionItem task, string? userId, bool target)
+        {
+            if (target == task.IsDone) return new TaskToggleResult(LineStatus.Unchanged, task.IsDone);
+            task.SetDone(target, userId);
+            try
+            {
+                await _context.SaveChangesAsync();
+                _backgroundJobClient.QueueCalendarSync(task.Id, _logger);
             }
-            return new TaskToggleResult(LineStatus.NotFound);
+            catch (DbUpdateConcurrencyException)
+            {
+                // Someone changed the task at the same moment; the page reloads to show their change.
+                return new TaskToggleResult(LineStatus.Changed);
+            }
+
+            var completedBy = task.IsDone ? await FullNameAsync(userId) : null;
+            return new TaskToggleResult(LineStatus.Saved, task.IsDone, completedBy);
         }
 
         private async Task<string> FullNameAsync(string? userId) =>
