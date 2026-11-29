@@ -17,28 +17,29 @@ namespace MeetingWeb.Pages
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IBackgroundJobClient _backgroundJobClient;
-        private readonly IAudioStorage _audioStorage;
         private readonly IMeetingAccessService _access;
         private readonly IMeetingSeriesService _series;
         private readonly ISpeakerNamingService _speakerNaming;
-        private readonly ILogger<DetailsModel> _logger;
+        private readonly IMeetingCommentService _comments;
+        private readonly IMeetingLinesService _lines;
+        private readonly IMeetingRetryService _retry;
 
-        // Constructor injection for required services and physical path resolution.
+        // Constructor injection for required services.
         public DetailsModel(
             ApplicationDbContext context,
             UserManager<ApplicationUser> userManager,
             IBackgroundJobClient backgroundJobClient,
-            IAudioStorage audioStorage,
             IMeetingAccessService access, IMeetingSeriesService series, ISpeakerNamingService speakerNaming,
-            ILogger<DetailsModel> logger)
+            IMeetingCommentService comments, IMeetingLinesService lines, IMeetingRetryService retry)
         {
-            _logger = logger;
+            _comments = comments;
+            _lines = lines;
+            _retry = retry;
             _speakerNaming = speakerNaming;
             _series = series;
             _context = context;
             _userManager = userManager;
             _backgroundJobClient = backgroundJobClient;
-            _audioStorage = audioStorage;
             _access = access;
         }
 
@@ -187,49 +188,25 @@ namespace MeetingWeb.Pages
         public async Task<IActionResult> OnPostRetryProcessingAsync(int id)
         {
             if (!await CanAccessAsync(id)) return MeetingUnavailable();
-            var meeting = await _context.Meetings.Include(m => m.Transcript).FirstOrDefaultAsync(m => m.Id == id);
-            if (meeting == null) return NotFound();
-
-            // Recordings are deleted after a successful analysis and after the failed-retry window,
-            // so only flip the state machine when there is actually something to re-process.
-            string? absolutePath = string.IsNullOrEmpty(meeting.AudioFileName) ? null : _audioStorage.GetPath(meeting.AudioFileName);
-
-            if (absolutePath != null && System.IO.File.Exists(absolutePath))
+            var result = await _retry.RetryAsync(id);
+            switch (result)
             {
-                if (!await TryMarkProcessingAsync(meeting.Id)) return RedirectToPage(new { id = meeting.Id });
-
-                // Re-enqueue the AI pipeline job.
-                _backgroundJobClient.Enqueue<IMeetingProcessor>(x => x.ProcessMeetingJob(meeting.Id));
-                TempData["StatusMessage"] = "Kayıt yeniden analiz ediliyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
+                case RetryStatus.NotFound:
+                    return NotFound();
+                case RetryStatus.Reprocessing:
+                    TempData["StatusMessage"] = "Kayıt yeniden analiz ediliyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
+                    break;
+                case RetryStatus.Resummarizing:
+                    TempData["StatusMessage"] = "Özet, kayıtlı dökümden yeniden hazırlanıyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
+                    break;
+                case RetryStatus.AlreadyRunning:
+                    TempData["StatusMessage"] = "Bu toplantı zaten yeniden işleniyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
+                    break;
+                case RetryStatus.NothingToRetry:
+                    TempData["ErrorMessage"] = "Sistemde ses dosyası bulunamadığı için işlem başlatılamadı.";
+                    break;
             }
-            else if (!string.IsNullOrWhiteSpace(meeting.Transcript?.Text))
-            {
-                // Phase 2: the transcript is stored, so only the summary is generated again.
-                if (!await TryMarkProcessingAsync(meeting.Id)) return RedirectToPage(new { id = meeting.Id });
-
-                _backgroundJobClient.Enqueue<IMeetingProcessor>(x => x.ResummarizeMeetingJob(meeting.Id));
-                TempData["StatusMessage"] = "Özet, kayıtlı dökümden yeniden hazırlanıyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
-            }
-            else
-            {
-                TempData["ErrorMessage"] = "Sistemde ses dosyası bulunamadığı için işlem başlatılamadı.";
-            }
-
-            return RedirectToPage(new { id = meeting.Id });
-        }
-
-        // Only a failed meeting can be retried, switched with one conditional update: when two retries arrive (double
-        // click, two members), the first starts the job and the second is told it is already running.
-        private async Task<bool> TryMarkProcessingAsync(int meetingId)
-        {
-            var started = await _context.Meetings
-                .Where(m => m.Id == meetingId && m.Status == MeetingStatus.Failed)
-                .ExecuteUpdateAsync(s => s.SetProperty(m => m.Status, MeetingStatus.Processing)
-                    .SetProperty(m => m.FailureReason, (MeetingFailureReason?)null));
-            if (started == 1) return true;
-
-            TempData["StatusMessage"] = "Bu toplantı zaten yeniden işleniyor. Bittiğinde bu sayfa kendiliğinden yenilenir.";
-            return false;
+            return RedirectToPage(new { id });
         }
 
         // --- COLLABORATION & INTERACTION HANDLERS ---
@@ -238,34 +215,25 @@ namespace MeetingWeb.Pages
         {
             var userId = _userManager.GetUserId(User);
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
-            if (userId == null || string.IsNullOrWhiteSpace(content))
-                return RedirectToPage(new { id = meetingId });
-            if (content.Length > Comment.MaxContentLength)
+            if (userId == null) return RedirectToPage(new { id = meetingId });
+
+            var result = await _comments.AddAsync(userId, meetingId, content, parentCommentId);
+            switch (result.Status)
             {
-                TempData["ErrorMessage"] = $"Yorum en fazla {Comment.MaxContentLength} karakter olabilir.";
-                return RedirectToPage(new { id = meetingId });
+                case CommentStatus.Ignored:
+                    return RedirectToPage(new { id = meetingId });
+                case CommentStatus.TooLong:
+                    TempData["ErrorMessage"] = $"Yorum en fazla {Comment.MaxContentLength} karakter olabilir.";
+                    return RedirectToPage(new { id = meetingId });
+                case CommentStatus.NotFound:
+                    return MeetingUnavailable();
+                case CommentStatus.Added:
+                    // Track the newly created comment ID for UI highlighting.
+                    TempData["NewCommentId"] = result.CommentId;
+                    return Redirect($"{Url.Page("", new { id = meetingId })}#comment-{result.CommentId}");
+                default:
+                    throw new InvalidOperationException("Unexpected comment status.");
             }
-
-            // A reply must belong to the same meeting; otherwise it could be attached to another tenant's thread.
-            if (parentCommentId != null &&
-                !await _context.Comments.AnyAsync(c => c.Id == parentCommentId && c.MeetingId == meetingId))
-                return MeetingUnavailable();
-
-            var newComment = new Comment
-            {
-                MeetingId = meetingId,
-                UserId = userId,
-                Content = content,
-                ParentCommentId = parentCommentId
-            };
-
-            _context.Comments.Add(newComment);
-            await _context.SaveChangesAsync();
-
-            // Track the newly created comment ID for UI highlighting.
-            TempData["NewCommentId"] = newComment.Id;
-
-            return Redirect($"{Url.Page("", new { id = meetingId })}#comment-{newComment.Id}");
         }
 
         public async Task<IActionResult> OnPostDeleteCommentAsync(int commentId, int meetingId)
@@ -273,25 +241,20 @@ namespace MeetingWeb.Pages
             var currentUserId = _userManager.GetUserId(User);
             if (!await _access.CanAccessCommentAsync(currentUserId, commentId)) return MeetingUnavailable();
 
-            var comment = await _context.Comments
-                .Include(c => c.Replies)
-                .FirstOrDefaultAsync(c => c.Id == commentId);
-
-            if (comment == null) return NotFound();
-
-            // Authorization: Ensure the requester owns the comment.
-            if (comment.UserId != currentUserId)
+            var result = await _comments.DeleteAsync(currentUserId, commentId);
+            switch (result.Status)
             {
-                TempData["ErrorMessage"] = "Sadece kendi yorumlarınızı silebilirsiniz.";
-                return RedirectToPage(new { id = meetingId });
+                case CommentStatus.NotFound:
+                    return NotFound();
+                case CommentStatus.NotOwner:
+                    TempData["ErrorMessage"] = "Sadece kendi yorumlarınızı silebilirsiniz.";
+                    return RedirectToPage(new { id = meetingId });
+                case CommentStatus.Deleted:
+                    TempData["StatusMessage"] = "Yorum başarıyla silindi.";
+                    return Redirect($"{Url.Page("", new { id = meetingId })}#comments-section");
+                default:
+                    throw new InvalidOperationException("Unexpected comment status.");
             }
-
-            // Replies are loaded above and removed with the parent (reactions cascade in the database).
-            _context.Comments.Remove(comment);
-            await _context.SaveChangesAsync();
-
-            TempData["StatusMessage"] = "Yorum başarıyla silindi.";
-            return Redirect($"{Url.Page("", new { id = meetingId })}#comments-section");
         }
 
         // AJAX Handler: Toggles Like/Dislike state asynchronously.
@@ -301,36 +264,8 @@ namespace MeetingWeb.Pages
             if (userId == null) return new JsonResult(new { success = false });
             if (!await _access.CanAccessCommentAsync(userId, commentId)) return NotFound();
 
-            var existingReaction = await _context.CommentReactions
-                .FirstOrDefaultAsync(r => r.CommentId == commentId && r.UserId == userId);
-
-            if (existingReaction != null)
-            {
-                // Toggle off if the same reaction is clicked, else update the reaction type.
-                if (existingReaction.IsLike == isLike)
-                    _context.CommentReactions.Remove(existingReaction);
-                else
-                    existingReaction.IsLike = isLike;
-            }
-            else
-            {
-                _context.CommentReactions.Add(new CommentReaction { CommentId = commentId, UserId = userId, IsLike = isLike });
-            }
-
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateException)
-            {
-                // A double click raced with itself; the database kept one reaction, so just report the current counts.
-                _context.ChangeTracker.Clear();
-            }
-
-            var likes = await _context.CommentReactions.CountAsync(r => r.CommentId == commentId && r.IsLike);
-            var dislikes = await _context.CommentReactions.CountAsync(r => r.CommentId == commentId && !r.IsLike);
-
-            return new JsonResult(new { success = true, likes, dislikes });
+            var counts = await _comments.ToggleReactionAsync(userId, commentId, isLike);
+            return new JsonResult(new { success = true, likes = counts.Likes, dislikes = counts.Dislikes });
         }
 
         // --- MANUAL METADATA INJECTION HANDLERS ---
@@ -341,31 +276,14 @@ namespace MeetingWeb.Pages
 
         public Task<IActionResult> OnPostAddPendingAsync(int meetingId, string pending) => AddPointAsync(meetingId, MeetingPointKind.Pending, pending);
 
-        // A manual line is its own row, so it never races with a summary being regenerated.
         private async Task<IActionResult> AddPointAsync(int meetingId, MeetingPointKind kind, string text)
         {
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
             var userId = _userManager.GetUserId(User);
-            if (string.IsNullOrWhiteSpace(text) || userId == null) return RedirectToPage(new { id = meetingId });
-            if (text.Length > MeetingPoint.ManualTextMaxLength)
-            {
+            if (userId == null) return RedirectToPage(new { id = meetingId });
+            var result = await _lines.AddPointAsync(userId, meetingId, kind, text);
+            if (result == LineStatus.TooLong)
                 TempData["ErrorMessage"] = $"Bir satır en fazla {MeetingPoint.ManualTextMaxLength} karakter olabilir. Kaydedilmedi.";
-                return RedirectToPage(new { id = meetingId });
-            }
-
-            var nextOrder = await _context.MeetingPoints
-                .Where(p => p.MeetingId == meetingId && p.Kind == kind && p.Source == EntrySource.Manual)
-                .Select(p => (int?)p.SortOrder).MaxAsync() + 1 ?? 0;
-            _context.MeetingPoints.Add(new MeetingPoint
-            {
-                MeetingId = meetingId,
-                Kind = kind,
-                Text = text,
-                Source = EntrySource.Manual,
-                CreatedByUserId = userId,
-                SortOrder = nextOrder
-            });
-            await _context.SaveChangesAsync();
             return RedirectToPage(new { id = meetingId });
         }
 
@@ -373,32 +291,11 @@ namespace MeetingWeb.Pages
         {
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
             var userId = _userManager.GetUserId(User);
-            if (string.IsNullOrWhiteSpace(actionText) || userId == null) return RedirectToPage(new { id = meetingId });
-            if (actionText.Length > ActionItem.ManualTextMaxLength)
-            {
+            if (userId == null) return RedirectToPage(new { id = meetingId });
+            var result = await _lines.AddActionItemAsync(userId, meetingId, actionText);
+            if (result == LineStatus.TooLong)
                 TempData["ErrorMessage"] = $"Bir satır en fazla {ActionItem.ManualTextMaxLength} karakter olabilir. Kaydedilmedi.";
-                return RedirectToPage(new { id = meetingId });
-            }
-
-            var nextOrder = await _context.ActionItems
-                .Where(a => a.MeetingId == meetingId)
-                .Select(a => (int?)a.SortOrder).MaxAsync() + 1 ?? 0;
-            _context.ActionItems.Add(new ActionItem
-            {
-                MeetingId = meetingId,
-                Text = actionText,
-                Source = EntrySource.Manual,
-                CreatedByUserId = userId,
-                SortOrder = nextOrder
-            });
-            await _context.SaveChangesAsync();
             return RedirectToPage(new { id = meetingId });
-        }
-
-        private static bool IsValidEmail(string value)
-        {
-            try { return new System.Net.Mail.MailAddress(value).Address == value; }
-            catch (FormatException) { return false; }
         }
 
         // AJAX Handler: Updates the completion status of a task without page reload.
@@ -407,34 +304,21 @@ namespace MeetingWeb.Pages
         {
             if (!await _access.CanAccessActionItemAsync(_userManager.GetUserId(User), taskId)) return NotFound();
             var userId = _userManager.GetUserId(User);
-            var task = await _context.ActionItems.FindAsync(taskId);
-            if (task != null)
+            var result = await _lines.ToggleTaskAsync(userId, taskId, done);
+            switch (result.Status)
             {
-                var target = done ?? !task.IsDone;
-                if (target == task.IsDone) return new JsonResult(new { success = true, isDone = task.IsDone, completedBy = (string?)null });
-                task.SetDone(target, userId);
-                try
-                {
-                    await _context.SaveChangesAsync();
-                    _backgroundJobClient.QueueCalendarSync(task.Id, _logger);
-                }
-                catch (DbUpdateConcurrencyException)
-                {
-                    // Someone changed the task at the same moment; the page reloads to show their change.
+                case LineStatus.NotFound:
+                    return new JsonResult(new { success = false });
+                case LineStatus.Unchanged:
+                    return new JsonResult(new { success = true, isDone = result.IsDone, completedBy = (string?)null });
+                case LineStatus.Changed:
                     return new JsonResult(new { success = false, reload = true });
-                }
-
-                var completedBy = task.IsDone ? await FullNameAsync(userId) : null;
-                return new JsonResult(new { success = true, isDone = task.IsDone, completedBy });
+                case LineStatus.Saved:
+                    return new JsonResult(new { success = true, isDone = result.IsDone, completedBy = result.CompletedBy });
+                default:
+                    throw new InvalidOperationException("Unexpected task status.");
             }
-            return new JsonResult(new { success = false });
         }
-
-        private async Task<string> FullNameAsync(string? userId) =>
-            await _context.Users
-                .Where(u => u.Id == userId)
-                .Select(u => u.FullName)
-                .FirstOrDefaultAsync() is { Length: > 0 } name ? name : UserDisplay.UnknownName;
 
         // Assigns a task to a member of the meeting's team, with an optional due date.
         // An empty assignee clears the assignment.
@@ -442,31 +326,22 @@ namespace MeetingWeb.Pages
         {
             if (!await _access.CanAccessActionItemAsync(_userManager.GetUserId(User), taskId)) return MeetingUnavailable();
 
-            var task = await _context.ActionItems
-                .Include(a => a.Meeting)
-                .FirstAsync(a => a.Id == taskId);
-            var meetingId = task.MeetingId;
-
-            if (string.IsNullOrEmpty(assigneeUserId))
+            var result = await _lines.AssignAsync(taskId, assigneeUserId, dueDate);
+            var meetingId = result.MeetingId;
+            switch (result.Status)
             {
-                task.AssigneeUserId = null;
-                task.DueDate = null;
-                if (!await TrySaveTaskAsync()) return AssignFailed(meetingId, null);
-                _backgroundJobClient.QueueCalendarSync(taskId, _logger);
-                return AssignDone(meetingId, "Görevin ataması kaldırıldı.", null, null);
+                case LineStatus.Saved:
+                    return string.IsNullOrEmpty(assigneeUserId)
+                        ? AssignDone(meetingId, "Görevin ataması kaldırıldı.", null, null)
+                        : AssignDone(meetingId, $"Görev atandı: {result.AssigneeName}.", result.AssigneeName, dueDate);
+                case LineStatus.NotTeammate:
+                    return AssignFailed(meetingId, "Görev yalnız bu toplantının ekibindeki birine atanabilir.");
+                case LineStatus.Changed:
+                    TempData["ErrorMessage"] = "Bu görev siz düzenlerken başka biri tarafından değiştirildi. Güncel hâli aşağıda; isterseniz tekrar deneyin.";
+                    return AssignFailed(meetingId, null);
+                default:
+                    throw new InvalidOperationException("Unexpected assignment status.");
             }
-
-            var isTeammate = await _context.WorkspaceMembers
-                .AnyAsync(wu => wu.WorkspaceId == task.Meeting!.WorkspaceId && wu.UserId == assigneeUserId);
-            if (!isTeammate) return AssignFailed(meetingId, "Görev yalnız bu toplantının ekibindeki birine atanabilir.");
-
-            task.AssigneeUserId = assigneeUserId;
-            task.DueDate = dueDate;
-            if (!await TrySaveTaskAsync()) return AssignFailed(meetingId, null);
-            _backgroundJobClient.QueueCalendarSync(taskId, _logger);
-
-            var assignee = await FullNameAsync(assigneeUserId);
-            return AssignDone(meetingId, $"Görev atandı: {assignee}.", assignee, dueDate);
         }
 
         // The page's script asks for a short answer, so saving one task leaves the choices made in other rows as they are;
@@ -481,7 +356,7 @@ namespace MeetingWeb.Pages
             return RedirectToPage(new { id = meetingId });
         }
 
-        // No message: someone else changed the task meanwhile (TrySaveTaskAsync left the explanation); the page reloads.
+        // No message: someone else changed the task meanwhile (the handler left the explanation); the page reloads.
         private IActionResult AssignFailed(int meetingId, string? message)
         {
             if (WantsJson) return new JsonResult(new { success = false, message, reload = message == null });
@@ -489,63 +364,37 @@ namespace MeetingWeb.Pages
             return RedirectToPage(new { id = meetingId });
         }
 
-        // RowVersion: when someone else changed the task meanwhile, nothing is overwritten and the user is told why.
-        private async Task<bool> TrySaveTaskAsync()
-        {
-            try
-            {
-                await _context.SaveChangesAsync();
-                return true;
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                TempData["ErrorMessage"] = "Bu görev siz düzenlerken başka biri tarafından değiştirildi. Güncel hâli aşağıda; isterseniz tekrar deneyin.";
-                return false;
-            }
-        }
-
         // Hangfire Integration: Dispatches background jobs to transmit reports via email.
-        // Addresses outside the team are allowed for sharing (e.g. a client, or a summary from a personal space),
-        // but capped per send; together with the hourly share limit this keeps the sender account from being abused.
-        public const int MaxExtraRecipients = 3;
+        public const int MaxExtraRecipients = ShareRecipients.MaxExtraRecipients;
 
         public async Task<IActionResult> OnPostShareAsync(int meetingId, List<string> selectedEmails, string? extraEmails)
         {
             if (!await CanAccessAsync(meetingId)) return MeetingUnavailable();
 
-            var extras = (extraEmails ?? "")
-                .Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (extras.Count > MaxExtraRecipients)
+            // Validate extras before querying team addresses, preserving the early exits on invalid input.
+            var result = ShareRecipients.Resolve([], extraEmails, []);
+            if (result.Error is ShareRecipientsError.None or ShareRecipientsError.NoRecipients)
             {
-                TempData["ErrorMessage"] = $"Ekip dışından en fazla {MaxExtraRecipients} adres ekleyebilirsiniz. Rapor gönderilmedi.";
-                return RedirectToPage(new { id = meetingId });
+                var memberEmails = await _context.WorkspaceMembers
+                    .Where(wu => wu.Workspace.Meetings.Any(m => m.Id == meetingId))
+                    .Select(wu => wu.User.Email)
+                    .ToListAsync();
+                result = ShareRecipients.Resolve(selectedEmails, extraEmails, memberEmails);
             }
-            var invalid = extras.Where(e => !IsValidEmail(e)).ToList();
-            if (invalid.Count > 0)
+            switch (result.Error)
             {
-                TempData["ErrorMessage"] = $"{string.Join(", ", invalid)} geçerli bir e-posta adresi değil. Düzeltip tekrar deneyin; rapor gönderilmedi.";
-                return RedirectToPage(new { id = meetingId });
-            }
-
-            var memberEmails = await _context.WorkspaceMembers
-                .Where(wu => wu.Workspace.Meetings.Any(m => m.Id == meetingId))
-                .Select(wu => wu.User.Email)
-                .ToListAsync();
-            var recipients = selectedEmails
-                .Where(e => memberEmails.Contains(e, StringComparer.OrdinalIgnoreCase))
-                .Concat(extras)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (recipients.Count == 0)
-            {
-                TempData["ErrorMessage"] = "Raporu göndermek için en az bir kişi seçin ya da bir e-posta adresi yazın.";
-                return RedirectToPage(new { id = meetingId });
+                case ShareRecipientsError.TooManyExtras:
+                    TempData["ErrorMessage"] = $"Ekip dışından en fazla {MaxExtraRecipients} adres ekleyebilirsiniz. Rapor gönderilmedi.";
+                    return RedirectToPage(new { id = meetingId });
+                case ShareRecipientsError.InvalidExtras:
+                    TempData["ErrorMessage"] = $"{string.Join(", ", result.InvalidExtras)} geçerli bir e-posta adresi değil. Düzeltip tekrar deneyin; rapor gönderilmedi.";
+                    return RedirectToPage(new { id = meetingId });
+                case ShareRecipientsError.NoRecipients:
+                    TempData["ErrorMessage"] = "Raporu göndermek için en az bir kişi seçin ya da bir e-posta adresi yazın.";
+                    return RedirectToPage(new { id = meetingId });
             }
 
-            foreach (var email in recipients)
+            foreach (var email in result.Recipients)
             {
                 var recipient = EmailService.ProtectRecipient(email);
                 _backgroundJobClient.Enqueue<IEmailService>(x => x.SendMeetingSummaryAsync(meetingId, recipient));

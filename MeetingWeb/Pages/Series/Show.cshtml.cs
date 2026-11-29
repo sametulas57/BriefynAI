@@ -53,42 +53,33 @@ public class ShowModel : PageModel
     {
         var series = await _series.FindAsync(_users.GetUserId(User), id);
         if (series == null) return NotFound();
-        var extras = (extraEmails ?? "")
-            .Split(new[] { ',', ';', ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (extras.Count > MeetingWeb.Pages.DetailsModel.MaxExtraRecipients)
+        // Validate extras before querying team addresses, preserving the early exits on invalid input.
+        var result = ShareRecipients.Resolve([], extraEmails, []);
+        if (result.Error is ShareRecipientsError.None or ShareRecipientsError.NoRecipients)
         {
-            TempData["ErrorMessage"] = $"Ekip dışından en fazla {MeetingWeb.Pages.DetailsModel.MaxExtraRecipients} adres ekleyebilirsiniz. Gündem gönderilmedi.";
-            return RedirectToPage(new { id });
+            var members = await _db.WorkspaceMembers.Where(m => m.WorkspaceId == series.WorkspaceId)
+                .Select(m => m.User.Email).ToListAsync();
+            result = ShareRecipients.Resolve(selectedEmails, extraEmails, members);
         }
-        var invalid = extras.Where(e => !ValidEmail(e)).ToList();
-        if (invalid.Count > 0)
+        switch (result.Error)
         {
-            TempData["ErrorMessage"] = $"{string.Join(", ", invalid)} geçerli bir e-posta adresi değil. Düzeltip tekrar deneyin; gündem gönderilmedi.";
-            return RedirectToPage(new { id });
+            case ShareRecipientsError.TooManyExtras:
+                TempData["ErrorMessage"] = $"Ekip dışından en fazla {ShareRecipients.MaxExtraRecipients} adres ekleyebilirsiniz. Gündem gönderilmedi.";
+                return RedirectToPage(new { id });
+            case ShareRecipientsError.InvalidExtras:
+                TempData["ErrorMessage"] = $"{string.Join(", ", result.InvalidExtras)} geçerli bir e-posta adresi değil. Düzeltip tekrar deneyin; gündem gönderilmedi.";
+                return RedirectToPage(new { id });
+            case ShareRecipientsError.NoRecipients:
+                TempData["ErrorMessage"] = "Gündemi göndermek için en az bir kişi seçin ya da bir e-posta adresi yazın.";
+                return RedirectToPage(new { id });
         }
-        var members = await _db.WorkspaceMembers.Where(m => m.WorkspaceId == series.WorkspaceId)
-            .Select(m => m.User.Email).ToListAsync();
-        var recipients = selectedEmails.Where(e => members.Contains(e, StringComparer.OrdinalIgnoreCase))
-            .Concat(extras).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (recipients.Count == 0)
-        {
-            TempData["ErrorMessage"] = "Gündemi göndermek için en az bir kişi seçin ya da bir e-posta adresi yazın.";
-            return RedirectToPage(new { id });
-        }
-        foreach (var email in recipients)
+        foreach (var email in result.Recipients)
         {
             var protectedRecipient = EmailService.ProtectRecipient(email);
             _jobs.Enqueue<IEmailService>(x => x.SendSeriesAgendaAsync(id, protectedRecipient));
         }
         TempData["StatusMessage"] = "Gündem e-postayla gönderiliyor. Birkaç dakika içinde seçtiğiniz kişilerin gelen kutusunda olur.";
         return RedirectToPage(new { id });
-    }
-
-    private static bool ValidEmail(string value)
-    {
-        try { return new System.Net.Mail.MailAddress(value).Address == value; }
-        catch (FormatException) { return false; }
     }
 
     public async Task<IActionResult> OnPostRenameAsync(int id, string? name)

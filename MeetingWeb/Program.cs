@@ -132,6 +132,9 @@ try
     builder.Services.AddSingleton<PasswordResetRateLimiter>();
     builder.Services.AddScoped<IAskService, AskService>();
     builder.Services.AddScoped<IMeetingAccessService, MeetingAccessService>();
+    builder.Services.AddScoped<IMeetingCommentService, MeetingCommentService>();
+    builder.Services.AddScoped<IMeetingLinesService, MeetingLinesService>();
+    builder.Services.AddScoped<IMeetingRetryService, MeetingRetryService>();
     builder.Services.AddScoped<IActiveWorkspaceService, ActiveWorkspaceService>();
     builder.Services.AddScoped<IWorkspaceTeamService, WorkspaceTeamService>();
     builder.Services.AddScoped<AppNavigationService>();
