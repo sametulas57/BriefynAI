@@ -51,7 +51,12 @@ jobs:
           docker run --rm --network host -v "$PWD/db:/db:ro" \
             -e PGHOST=127.0.0.1 -e PGUSER=postgres -e APP_DB_PASSWORD -e MIGRATOR_DB_PASSWORD \
             -e READONLY_DB_PASSWORD --entrypoint /bin/bash postgres:18 /db/init-app-user.sh readonly
-      - run: scripts/verify.sh
+      - name: CSS build
+        run: npm run css:build
+      - name: Format
+        run: dotnet format Briefyn.slnx --verify-no-changes
+      - name: Build and test
+        run: dotnet test MeetingWeb.Tests --nologo
         env:
           BRIEFYN_PG_TEST: Host=127.0.0.1;Username=postgres;Database=postgres
       - name: Security audit

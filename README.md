@@ -73,6 +73,4 @@ dotnet test MeetingWeb.Tests
 
 The suite runs on SQLite. A small group in `MeetingWeb.Tests/Postgres/` needs a real PostgreSQL server: set `BRIEFYN_PG_TEST` to a superuser connection string for a server where `docker compose up` (or the CI steps in `.github/workflows/test.yml`) has prepared the `briefyn` database, with `READONLY_DB_PASSWORD` set. Without it those tests are reported as skipped; CI always runs them.
 
-`scripts/verify.sh` runs everything at once (CSS build, format, .NET build and tests); CI runs the same script.
-
-Tests run on every push with GitHub Actions.
+On every push GitHub Actions builds the CSS (`npm run css:build`), checks formatting (`dotnet format Briefyn.slnx --verify-no-changes`) and runs the tests.
