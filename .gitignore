@@ -365,15 +365,8 @@ FodyWeavers.xsd
 
 # Security: Ignore environment configurations with sensitive data
 appsettings.Development.json
-.env
-
-# Temporary Audio Chunks & Artifacts generated during inference
-temp_*.m4a
-temp_*.mp3
-temp_*.wav
-
-# Ignore legacy codebase
-old_version_codes/
+.env*
+!.env.example
 
 # Mac OS System Files
 .DS_Store
