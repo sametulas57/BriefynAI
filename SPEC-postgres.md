@@ -1,6 +1,6 @@
 # Spec: SQL Server'dan PostgreSQL'e geçiş (`postgres` modülü)
 
-Durum: uygulandı, 6 ölçüt tamam (2026-11-23; ADR-0019) · onay: Ulaş, 2026-11-23 · harita `SPEC-barindirma.md` · Backlog 9
+Durum: uygulandı, 6 ölçüt tamam (2026-11-23; ADR-0019) · onay: Ulaş, 2026-11-23 · harita `SPEC-barindirma.md`
 
 ## Amaç
 

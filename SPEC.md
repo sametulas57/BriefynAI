@@ -1,6 +1,6 @@
 # Spec: Arayüz yenileme 1: ana sayfa ve herkese açık çerçeve (masaüstü ve mobil)
 
-Durum: onaylandı (Ulaş, 2026-11-21) · plan `tasks/plan.md`, görevler `tasks/todo.md` (onaylı, 2026-11-21) · Backlog 4 · araştırma notu Beyin `knowledge/concepts/briefyn-fireflies-arastirmasi.md`
+Durum: onaylandı (Ulaş, 2026-11-21)
 
 ## Amaç
 
@@ -71,7 +71,7 @@ Hedef kullanıcı: toplantısı çok olan şirket ekipleri, sektörden bağıms�
 - Görseller ya kie.ai ile üretiliyor (ücretli) ya da kullanıcı kendisi veriyor. İkinci yol belgede tam destekleniyor.
 - Skill mobil görünümü baştan hedef sayıyor.
 
-**Yapay zekâ sağlayıcılarının veri kullanımı** (ayrıntı Backlog 1 ve 2'de)
+**Yapay zekâ sağlayıcılarının veri kullanımı**
 - Groq'un sözleşmesi girdi ve çıktıyla model eğitmeyi yasaklıyor (madde 4.2).
 - Döküm bizde şifreli saklanıyor (ADR-0002).
 
@@ -80,7 +80,7 @@ Hedef kullanıcı: toplantısı çok olan şirket ekipleri, sektörden bağıms�
 1. **Dil seçici:** İngilizce sayfa olmadığı için şimdi gösterilmiyor. Adres yapısı ona hazır. `hreflang` İngilizce gelince eklenir.
 2. **Eski ana sayfa:** `Pages/Index` kaldırılır, `/` adresi `/tr` adresine geçici yönlendirme (302) yapar. Tek dil varken bu bir dile göre yönlendirme değil, Google'ın kaçınılmasını istediği şey de bu değil.
 3. **Giriş yapmış kullanıcının bağlantısı:** "Toplantılarım" `History` sayfasına gider.
-4. **Alt bilgideki gizlilik bağlantısı:** "Gizlilik" bugünkü `Privacy` sayfasına gider. O sayfanın metni hâlâ taslak (Backlog 1).
+4. **Alt bilgideki gizlilik bağlantısı:** "Gizlilik" bugünkü `Privacy` sayfasına gider. O sayfanın metni hâlâ taslak.
 
 ## Kapsam
 
@@ -102,8 +102,8 @@ Hedef kullanıcı: toplantısı çok olan şirket ekipleri, sektörden bağıms�
   - uygulama içi sayfaların yenilenmesi (sıradaki spec'ler: arşive sor sohbet ekranı, sonra konuşmacı adlı toplantı sayfası);
   - "yakında" sayfalarının içeriği;
   - İngilizce içerik ve dil seçici;
-  - ücretli plan, plan tablosu ve Fiyatlandırma içeriği (Backlog 8).
-- **Ayrı işler:** Groq'ta sıfır veri saklama ayarı (Backlog 1). Eski Bootstrap sayfalarının görünümüne dokunulmaz.
+  - ücretli plan, plan tablosu ve Fiyatlandırma içeriği.
+- **Ayrı işler:** Groq'ta sıfır veri saklama ayarı. Eski Bootstrap sayfalarının görünümüne dokunulmaz.
 
 ## Sayfa haritası
 
