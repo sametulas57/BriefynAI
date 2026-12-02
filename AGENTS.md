@@ -1,8 +1,5 @@
 # Briefyn AI
 
-## Önce oku
-- `Backlog.md`: sıradaki iş buradan seçilir, biten madde çıkarılır; maddeye numarasıyla değil adıyla atıf yapılır.
-
 ## Çalıştırma ve test
 - Doğrulama: `npm run css:build`, `dotnet format Briefyn.slnx --verify-no-changes`, `dotnet test MeetingWeb.Tests`. CI aynısını koşar; commit öncesi kontrol yok.
 - Veritabanına bakmak: `docker compose exec db psql -U postgres -d briefyn` (kapsayıcı içinde parolasız). Tarayıcıyla denemede her koşu kendi geçici hesabını açar; kalıcı test hesabı ve kayıtlı oturum dosyası tutulmaz.
